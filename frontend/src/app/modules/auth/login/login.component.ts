@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { NotificationsService } from '../../../core/services/notifications.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -17,20 +17,26 @@ import { Subscription } from 'rxjs';
 export class LoginComponent implements OnInit, OnDestroy {
   email = '';
   password = '';
+  showPassword = false;
   loading = false;
-  notificationMessage = '';
-  notificationType: 'success' | 'error' | '' = '';
+  selectedFormationId: string | null = null;
   year = new Date().getFullYear();
-  private notificationTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private notifSub: Subscription | null = null;
 
-  constructor(private authService: AuthService, private router: Router, private notifications: NotificationsService, private toast: ToastService) {}
+  constructor(
+    private authService: AuthService,
+    private router: Router,
+    private route: ActivatedRoute,
+    private notifications: NotificationsService,
+    private toast: ToastService,
+  ) {}
 
   ngOnInit() {
+    this.selectedFormationId = this.route.snapshot.queryParamMap.get('formation');
     this.notifSub = this.notifications.messages().subscribe({
       next: (m) => {
         if (m && m.type === 'auth') {
-          this.showNotification(m.event === 'login' ? 'success' : 'success', m.message || 'Notification');
+          this.notify('success', m.message || 'Notification');
         }
       },
       error: () => {},
@@ -38,31 +44,15 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    if (this.notifSub) this.notifSub.unsubscribe();
+    this.notifSub?.unsubscribe();
   }
 
-  private showNotification(type: 'success' | 'error', message: string) {
-    try { this.toast.show(message, type); } catch {}
-    this.notificationType = type;
-    this.notificationMessage = message;
-    if (this.notificationTimeoutId) {
-      clearTimeout(this.notificationTimeoutId);
+  private notify(type: 'success' | 'error', message: string) {
+    try {
+      this.toast.show(message, type);
+    } catch {
+      /* non bloquant */
     }
-    this.notificationTimeoutId = setTimeout(() => {
-      this.notificationMessage = '';
-      this.notificationType = '';
-      this.notificationTimeoutId = null;
-    }, 8000);
-    console.log('[LoginComponent] showNotification', type, message);
-  }
-  
-  dismissNotification() {
-    if (this.notificationTimeoutId) { 
-      clearTimeout(this.notificationTimeoutId); 
-      this.notificationTimeoutId = null; 
-    }
-    this.notificationMessage = '';
-    this.notificationType = '';
   }
 
   private getErrorMessage(err: any): string {
@@ -70,10 +60,13 @@ export class LoginComponent implements OnInit, OnDestroy {
       return 'Erreur de connexion. Veuillez réessayer.';
     }
     if (err.status === 401) {
-      return 'Email ou mot de passe incorrect. Vérifiez vos identifiants.';
+      return 'Adresse e-mail ou mot de passe incorrect. Vérifiez vos identifiants.';
     }
     if (err.status === 403) {
-      return 'Accès refusé. Votre compte n\u2019est pas autorisé à se connecter ici.';
+      return 'Accès refusé. Votre compte n’est pas autorisé à se connecter ici.';
+    }
+    if (err.status === 429) {
+      return 'Trop de tentatives. Patientez quelques minutes avant de réessayer.';
     }
     if (err.status === 0) {
       return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
@@ -83,17 +76,23 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   onSubmit() {
     this.loading = true;
-    this.notificationMessage = '';
-    this.notificationType = '';
     this.authService.login(this.email, this.password).subscribe({
       next: (res) => {
         const homeRoute = getHomeRouteForRole(res.utilisateur?.role);
-        this.showNotification('success', 'Connexion réussie ! Redirection en cours...');
+        this.notify('success', 'Connexion réussie. Redirection en cours...');
         this.loading = false;
-        setTimeout(() => this.router.navigate([homeRoute]), 700);
+        setTimeout(() => {
+          if (res.utilisateur?.role === 'APPRENANT' && this.selectedFormationId) {
+            this.router.navigate(['/apprenant/candidatures'], {
+              queryParams: { formation: this.selectedFormationId },
+            });
+          } else {
+            this.router.navigate([homeRoute]);
+          }
+        }, 400);
       },
       error: (err) => {
-        this.showNotification('error', this.getErrorMessage(err));
+        this.notify('error', this.getErrorMessage(err));
         this.loading = false;
       },
     });

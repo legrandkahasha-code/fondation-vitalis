@@ -4,6 +4,7 @@ import {
   IsInt,
   IsBoolean,
   IsEmail,
+  ValidateIf,
   Min,
   Max,
   MaxLength,
@@ -103,11 +104,11 @@ export class UpdateLandingSettingsDto {
   heroNumeroAgrement?: string;
 
   @IsOptional()
-  @IsString()
+  @IsSafeMediaUrl()
   heroImage?: string;
 
   @IsOptional()
-  @IsString()
+  @IsSafeMediaUrl()
   heroImageMobile?: string;
 
   @IsOptional()
@@ -274,8 +275,8 @@ export class UpdateLandingSettingsDto {
   @IsString()
   contactAdresse?: string;
 
-  @IsOptional()
-  @IsString()
+  @ValidateIf((o) => o.contactEmail !== undefined && o.contactEmail !== null && o.contactEmail !== '')
+  @IsEmail({}, { message: 'Courriel institutionnel invalide.' })
   contactEmail?: string;
 
   @IsOptional()
@@ -345,11 +346,11 @@ export class UpdateLandingSettingsDto {
   videoBoutonSecondaireUrl?: string;
 
   @IsOptional()
-  @IsString()
+  @IsSafeMediaUrl()
   videoPresentationUrl?: string;
 
   @IsOptional()
-  @IsString()
+  @IsSafeMediaUrl()
   videoPosterUrl?: string;
 
   @IsOptional()

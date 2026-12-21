@@ -60,8 +60,6 @@
               (load)="onImageLoad(slide.id)"
               (error)="onHeroImageError($event)"
               [alt]="settings?.heroImageAlt || ''"
-              alt="{{ settings?.heroImageAlt || '' }}" 
-              title="{{ slide.atelierTag || slide.titre || 'Présentation du centre Vitalis' }}"
               class="w-full h-full object-cover object-center pointer-events-none filter brightness-95 contrast-105 hero-bg-cover"
               [loading]="idx === 0 ? 'eager' : 'lazy'"
               [attr.fetchpriority]="idx === 0 ? 'high' : 'auto'"
@@ -75,83 +73,69 @@
   <!-- VOILE DE SÉCURITÉ DE CONTRASTE DIRECTIONNEL : DÉGRADÉ NAVY PUR -->
   <div class="absolute inset-0 bg-gradient-to-r from-[var(--navy)] via-[var(--navy)]/95 sm:via-[var(--navy)]/85 lg:via-[var(--navy)]/70 to-[var(--navy)]/30 pointer-events-none z-10"></div>
   <div class="absolute inset-0 bg-gradient-to-t from-[var(--navy)] via-transparent to-[var(--navy)]/50 pointer-events-none z-10"></div>
-  
-  <!-- LUMIÈRE D'AMBIANCE SOBRE -->
-  <div class="absolute top-10 right-1/4 w-[450px] h-[450px] bg-[var(--or)]/8 rounded-full blur-3xl pointer-events-none z-10"></div>
 
   <!-- CONTENU CENTRAL DE LA SECTION HERO -->
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-8 sm:py-14 lg:py-18 relative z-20 w-full flex-1 flex items-center">
-    <div class="w-full">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-10 sm:py-16 lg:py-20 relative z-20 w-full flex-1 flex items-center">
+    <div class="w-full grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
       
       <!-- BLOC TEXTE & PROPOSITION DE VALEUR -->
-      <div class="max-w-4xl motion-safe:md:animate-fade-in-up font-['Public_Sans',sans-serif]">
+      <div class="lg:col-span-7 font-['Public_Sans',sans-serif]">
         
-        <!-- 1. LIGNE DE TUTELLE UNIQUE -->
-        @if (isTutelleVisible) {
-          <div class="mb-2 sm:mb-2.5">
-            <div class="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-sm font-semibold tracking-wide shadow-xs">
-              <span>RDC · Ministère de la Formation Professionnelle</span>
-            </div>
-
-            <!-- Ligne d'agrément ministériel discrète et séparée -->
-            @if (heroNumeroAgrement) {
-              <div class="mt-2 mb-4 sm:mb-6">
-                <button 
-                  type="button"
-                  (click)="openCredentials.emit()"
-                  class="inline-flex items-center gap-1.5 text-sm text-[var(--ardoise)] hover:text-[var(--or)] font-mono transition-colors cursor-pointer"
-                  title="Consulter l'agrément ministériel officiel"
-                >
-                  <span>Agrément ministériel {{ heroNumeroAgrement }}</span>
-                  <svg class="w-3.5 h-3.5 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </button>
-              </div>
-            }
+        <!-- 1. AGRÉMENT MINISTÉRIEL (LA TUTELLE EST DÉJÀ DANS LA TOPBAR) -->
+        @if (isTutelleVisible && heroNumeroAgrement) {
+          <div class="mb-4 sm:mb-5">
+            <button 
+              type="button"
+              (click)="openCredentials.emit()"
+              class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded bg-white/10 hover:bg-white/15 border border-white/20 text-xs sm:text-sm text-[#FDBA74] font-mono transition-colors cursor-pointer"
+              title="Consulter la fiche d'agrément ministériel"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span class="text-left break-all sm:break-normal">Agrément {{ heroNumeroAgrement }}</span>
+            </button>
           </div>
         }
 
         <!-- 2. TITRE PRINCIPAL & LISERÉ OR -->
         <div class="mb-4 sm:mb-6">
-          <h1 class="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.15] sm:leading-[1.2] font-['Playfair_Display',serif]">
+          <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-[1.15] font-['Playfair_Display',serif]">
             {{ currentHeroSlide.titre }}
           </h1>
-          <div class="w-16 sm:w-20 h-[3px] bg-[var(--or)] rounded-full mt-3 sm:mt-4"></div>
+          <div class="w-16 sm:w-20 h-[3px] bg-[var(--or)] rounded-full mt-4"></div>
         </div>
 
         <!-- 3. SOUS-TITRE & PROPOSITION DE VALEUR -->
-        <p class="text-base sm:text-lg text-[var(--ardoise)] max-w-2xl leading-relaxed mb-6 sm:mb-8 font-normal">
+        <p class="text-base sm:text-lg text-[#CBD5E1] max-w-2xl leading-relaxed mb-7 sm:mb-8 font-normal">
           {{ currentHeroSlide.sousTitre }}
         </p>
 
-        <!-- 4. ACTIONS : 2 BOUTONS (TEXTE NAVY SUR OR + SECONDAIRE CONTOUR BLANC) + LIEN « VOIR CAMPUS » -->
-        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-8 sm:mb-10">
-          <!-- Bouton 1 : CTA Primaire (Texte Navy sur Or) -->
+        <!-- 4. ACTIONS : 2 BOUTONS + LIEN CAMPUS -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-7">
           <a 
             [href]="currentHeroSlide.ctaLien" 
             (click)="handleCta(currentHeroSlide.ctaLien, $event)"
-            class="w-full sm:w-auto px-7 py-3.5 bg-[var(--or)] hover:bg-[var(--or)]/90 text-[var(--navy)] font-extrabold text-sm rounded-xl shadow-lg hover:shadow-[var(--or)]/25 transition-all duration-200 inline-flex items-center justify-center gap-2.5 cursor-pointer text-center"
+            class="w-full sm:w-auto px-6 py-3.5 bg-[var(--or)] hover:bg-[#d89c32] text-[var(--navy)] font-bold text-sm rounded-md shadow-md transition-colors inline-flex items-center justify-center gap-2 cursor-pointer text-center"
           >
             <span>{{ currentHeroSlide.ctaTexte }}</span>
-            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
             </svg>
           </a>
 
-          <!-- Bouton 2 : CTA Secondaire (Contour blanc fin, texte blanc, fond transparent) -->
           @if (currentHeroSlide.ctaSecondaireTexte && currentHeroSlide.ctaSecondaireLien) {
             <button 
               type="button"
               (click)="handleCta(currentHeroSlide.ctaSecondaireLien, $event)"
               [disabled]="isDownloadingBrochure"
-              class="w-full sm:w-auto px-6 py-3.5 bg-transparent hover:bg-white/10 text-white border border-white/30 hover:border-white/60 font-semibold text-sm rounded-xl shadow-xs transition-all duration-200 inline-flex items-center justify-center gap-2 cursor-pointer text-center disabled:opacity-60 disabled:cursor-not-allowed"
+              class="w-full sm:w-auto px-5 py-3.5 bg-transparent hover:bg-white/10 text-white border border-white/35 hover:border-white/70 font-semibold text-sm rounded-md transition-colors inline-flex items-center justify-center gap-2 cursor-pointer text-center disabled:opacity-60 disabled:cursor-not-allowed"
             >
               @if (isDownloadingBrochure && currentHeroSlide.ctaSecondaireLien === 'action:brochure') {
                 <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                 <span>Génération du PDF...</span>
               } @else {
-                <svg class="w-4 h-4 shrink-0 text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-4 h-4 shrink-0 text-white/90" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span>{{ currentHeroSlide.ctaSecondaireTexte }}</span>
@@ -159,107 +143,76 @@
             </button>
           }
 
-          <!-- Lien : Voir campus -->
           @if (isCampusSectionVisible) {
-            <a 
+            <button
+              type="button"
               (click)="scrollToSection('#campus')"
-              class="inline-flex items-center justify-center gap-2 px-4 py-3.5 text-white hover:text-[var(--or)] text-sm font-semibold transition-colors cursor-pointer group text-center"
-              title="Découvrir les ateliers et infrastructures du campus"
+              class="inline-flex items-center justify-center gap-2 px-3 py-3 text-white hover:text-[#FDBA74] text-sm font-semibold transition-colors cursor-pointer"
             >
-              <span class="w-6 h-6 rounded-full bg-white/10 group-hover:bg-[var(--or)] group-hover:text-[var(--navy)] text-white flex items-center justify-center transition-all shadow-xs shrink-0">
-                <svg class="w-3 h-3 fill-current ml-0.5" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-              </span>
-              <span class="underline underline-offset-4 decoration-white/30 group-hover:decoration-[var(--or)]">Voir le campus</span>
-            </a>
+              <span class="underline underline-offset-4">Voir le campus</span>
+            </button>
           }
         </div>
 
-        <!-- 5. BANDE DE 3 CHIFFRES (TAUX D'INSERTION, LAURÉATS, TITRES QR) -->
-        @if (isStatsVisible && (settings?.statsTauxReussite || settings?.statsLaureats || settings?.statsTitresVerif)) {
-          <div class="pt-6 sm:pt-8 border-t border-white/15">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 max-w-3xl">
-              <!-- Chiffre 1 : Taux d'insertion -->
-              @if (settings?.statsTauxReussite) {
-                <div class="flex flex-col">
-                  <span class="text-3xl sm:text-4xl lg:text-5xl font-black text-[var(--or)] tracking-tight font-['Playfair_Display',serif]">
-                    {{ settings.statsTauxReussite }}%
-                  </span>
-                  <span class="text-sm text-[var(--ardoise)] font-medium mt-1">
-                    Taux d'insertion professionnelle
-                  </span>
-                  @if (settings?.statsTauxSource) {
-                    <span class="text-sm text-[var(--ardoise)]/80 mt-1 italic font-mono">
-                      {{ settings.statsTauxSource }}
-                    </span>
-                  }
-                </div>
-              }
-
-              <!-- Chiffre 2 : Lauréats -->
-              @if (settings?.statsLaureats) {
-                <div class="flex flex-col">
-                  <span class="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-['Playfair_Display',serif]">
-                    {{ settings.statsLaureats }}+
-                  </span>
-                  <span class="text-sm text-[var(--ardoise)] font-medium mt-1">
-                    Lauréats et cadres certifiés
-                  </span>
-                </div>
-              }
-
-              <!-- Chiffre 3 : Titres vérifiables par QR -->
-              @if (settings?.statsTitresVerif) {
-                <div class="flex flex-col">
-                  <span class="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-['Playfair_Display',serif]">
-                    {{ settings.statsTitresVerif }}%
-                  </span>
-                  <span class="text-sm text-[var(--ardoise)] font-medium mt-1">
-                    Titres vérifiables par QR Code
-                  </span>
-                </div>
-              }
-            </div>
-          </div>
-        }
-
-        <!-- 6. BANDEAU DE RÉASSURANCE ACADÉMIQUE DYNAMIQUE -->
+        <!-- 5. RÉASSURANCE ACADÉMIQUE SOBRE (1 SEUL NIVEAU, SANS DUPLIQUER LES STATS) -->
         @if (isReassurancesVisible && reassuranceList.length > 0) {
-          <div class="mt-6 flex flex-wrap gap-4 sm:gap-6 text-sm text-[var(--ardoise)]">
+          <ul class="pt-6 border-t border-white/15 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-[#E2E8F0]">
             @for (item of reassuranceList; track item) {
-              <div class="flex items-center gap-2">
-                <div class="w-4 h-4 rounded-full bg-[var(--vert)]/40 border border-[var(--vert)] text-[var(--vert-clair)] flex items-center justify-center shrink-0 font-bold text-sm">✓</div>
-                <span class="font-medium text-white/90">{{ item }}</span>
-              </div>
+              <li class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-[#4ADE80] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                <span class="font-medium">{{ item }}</span>
+              </li>
             }
-          </div>
+          </ul>
         }
 
-        <!-- 7. MICRO-BADGES FLOTTANTS DE CONFIANCE (FROSTED GLASS) -->
-        @if (settings?.heroBadge1Texte || settings?.heroBadge2Texte || settings?.heroBadge3Texte) {
-          <div class="mt-5 flex flex-wrap gap-2.5 items-center pt-2" aria-label="Points forts institutionnels">
-            @if (settings?.heroBadge1Texte) {
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white/95 text-xs font-semibold shadow-xs">
-                <span class="w-2 h-2 rounded-full bg-[var(--or)]"></span>
-                <span>{{ settings.heroBadge1Texte }}</span>
-              </span>
-            }
-            @if (settings?.heroBadge2Texte) {
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white/95 text-xs font-semibold shadow-xs">
-                <span class="w-2 h-2 rounded-full bg-[var(--vert-clair)]"></span>
-                <span>{{ settings.heroBadge2Texte }}</span>
-              </span>
-            }
-            @if (settings?.heroBadge3Texte) {
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white/95 text-xs font-semibold shadow-xs">
-                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-                <span>{{ settings.heroBadge3Texte }}</span>
-              </span>
-            }
-          </div>
-        }
+      </div>
 
+      <!-- COLONNE DROITE DESKTOP : ENCADRÉ INSTITUTIONNEL SOBRE (REMPLACE LE VIDE NOIR) -->
+      <div class="hidden lg:block lg:col-span-5">
+        <div class="bg-[#0B223C] border border-white/15 rounded-lg p-7 shadow-xl space-y-5">
+          <div class="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-widest text-[#FDBA74]">Établissement d’utilité publique</p>
+              <h2 class="text-xl font-bold text-white font-['Playfair_Display',serif] mt-1">Repères officiels</h2>
+            </div>
+            <img src="assets/logo-vitalis.png" alt="Vitalis Center EUP" width="52" height="49" class="h-12 w-auto object-contain bg-white rounded-full p-1 shrink-0" />
+          </div>
+
+          <dl class="space-y-4 text-sm">
+            <div class="flex items-start justify-between gap-4">
+              <dt class="text-[#CBD5E1]">Tutelle</dt>
+              <dd class="text-white font-semibold text-right">Ministère de la Formation Professionnelle (RDC)</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 border-t border-white/10 pt-3">
+              <dt class="text-[#CBD5E1]">Implantation</dt>
+              <dd class="text-white font-semibold text-right">{{ settings?.contactAdresse || 'Kinshasa, RDC' }}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 border-t border-white/10 pt-3">
+              <dt class="text-[#CBD5E1]">Pédagogie</dt>
+              <dd class="text-white font-semibold text-right">Approche par Compétences (APC)</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 border-t border-white/10 pt-3">
+              <dt class="text-[#CBD5E1]">Authentification</dt>
+              <dd class="text-white font-semibold text-right">QR Code &amp; empreinte SHA-256</dd>
+            </div>
+          </dl>
+
+          <div class="pt-4 border-t border-white/10 flex flex-col gap-2.5">
+            <button
+              type="button"
+              (click)="scrollToSection('#verifier')"
+              class="w-full py-2.5 px-4 rounded-md bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4 text-[#FDBA74]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Vérifier un certificat</span>
+            </button>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -429,27 +382,19 @@
 
 </section>
 
-<!-- CTA MOBILE FLOTTANT STICKY -->
-@if (!showVideoModal) {
-  <div class="sm:hidden fixed inset-x-3 hero-floating-cta z-40 animate-fade-in-up">
+<!-- CTA MOBILE FLOTTANT STICKY (AFFICHÉ UNIQUEMENT APRÈS LE DÉFILEMENT DU HERO) -->
+@if (!showVideoModal && showFloatingCta) {
+  <div class="sm:hidden fixed inset-x-3 hero-floating-cta z-40">
     <a 
       [href]="currentHeroSlide.ctaLien" 
       (click)="handleCta(currentHeroSlide.ctaLien, $event)"
-      class="w-full py-3 px-4 bg-[var(--or)] hover:bg-[var(--or)]/90 text-[var(--navy)] font-extrabold text-sm rounded-xl shadow-[0_8px_25px_rgba(0,0,0,0.5)] flex items-center justify-between border border-[var(--or)]/60 active:scale-98 transition-all duration-200 cursor-pointer"
-      aria-label="Postuler à la session 2026 - Vitalis Center"
+      class="w-full py-3.5 px-5 bg-[var(--or)] hover:bg-[#d89c32] text-[var(--navy)] font-bold text-sm rounded-md shadow-xl flex items-center justify-center gap-2 border border-[#b87f1e] transition-colors cursor-pointer"
+      aria-label="Demander une orientation ou postuler à la session 2026"
     >
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="w-2 h-2 rounded-full bg-[var(--navy)] animate-ping shrink-0"></span>
-        <span class="truncate uppercase tracking-wide text-sm font-black">
-          {{ currentHeroSlide.ctaTexte || 'Postuler · Session 2026' }}
-        </span>
-      </div>
-      <span class="flex items-center gap-1.5 text-sm font-extrabold bg-[var(--navy)] text-white px-2.5 py-1 rounded-lg shrink-0 shadow-xs">
-        <span>Candidater</span>
-        <svg class="w-3.5 h-3.5 text-[var(--or)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
-        </svg>
-      </span>
+      <span>Postuler · Session 2026</span>
+      <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+      </svg>
     </a>
   </div>
 }

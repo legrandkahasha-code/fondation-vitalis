@@ -19,17 +19,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
-        // Support SSE EventSource : l'API EventSource du navigateur ne permet pas de définir de headers Authorization.
-        // Sécurité ANSSI/OWASP : restreint strictement aux flux SSE pour éviter toute fuite sur les endpoints REST.
-        (req: any) => {
-          if (req?.query?.token && (req.path?.includes('sse') || req.url?.includes('sse'))) {
-            return req.query.token;
-          }
-          return null;
-        },
-      ]),
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: jwtSecret,
     });

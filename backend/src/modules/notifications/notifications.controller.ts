@@ -1,5 +1,6 @@
-import { Controller, Sse, Req, UseGuards } from '@nestjs/common';
+import { Controller, Post, Sse, Req, Query, UseGuards, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { NotificationsService, NotificationPayload } from './notifications.service';
@@ -8,21 +9,29 @@ import { NotificationsService, NotificationPayload } from './notifications.servi
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
-  /**
-   * SSE stream authentifié — filtré par utilisateur.
-   * Chaque client reçoit uniquement les événements qui le concernent
-   * (événement ciblé recipientUserId ou diffusion établissement recipientEtablissementId).
-   * Le token JWT est passé en query param car EventSource ne supporte pas les headers Authorization.
-   * Ex: new EventSource('/api/notifications/sse?token=<jwt>')
-   */
+  /** Génère un ticket SSE à usage unique (30s) afin de ne jamais transmettre le JWT dans l'URL. */
   @UseGuards(JwtAuthGuard)
-  @Sse('sse')
-  sse(@Req() req: any): Observable<MessageEvent> {
-    return this.notifications.streamForUser({
+  @Post('sse-ticket')
+  createSseTicket(@Req() req: any): { ticket: string } {
+    const ticket = this.notifications.issueSseTicket({
       id: req.user.id,
       etablissementId: req.user.etablissementId,
       role: req.user.role,
-    }).pipe(
+    });
+    return { ticket };
+  }
+
+  /**
+   * SSE stream authentifié par ticket opaque à usage unique (sans JWT dans l'URL).
+   */
+  @Public()
+  @Sse('sse')
+  sse(@Query('ticket') ticket: string): Observable<MessageEvent> {
+    const user = this.notifications.consumeSseTicket(ticket);
+    if (!user) {
+      throw new UnauthorizedException('Ticket SSE invalide ou expiré.');
+    }
+    return this.notifications.streamForUser(user).pipe(
       map((payload: NotificationPayload) => ({ data: payload } as unknown as MessageEvent)),
     );
   }

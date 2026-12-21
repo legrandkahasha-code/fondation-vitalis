@@ -24,15 +24,11 @@ export class LandingService {
 
   // --- PUBLIC APIS ---
   getPublicLandingData(): Observable<PublicLandingData> {
-    return this.http.get<PublicLandingData>(`${this.url}/public`, {
-      params: { _: String(Date.now()) },
-    });
+    return this.http.get<PublicLandingData>(`${this.url}/public`);
   }
 
   getWhatsappWidget(): Observable<WhatsappWidget> {
-    return this.http.get<WhatsappWidget>(`${this.url}/public/whatsapp`, {
-      params: { _: String(Date.now()) },
-    });
+    return this.http.get<WhatsappWidget>(`${this.url}/public/whatsapp`);
   }
 
   submitContact(data: { nom: string; telephone: string; filiere?: string; message?: string; email?: string; honeypot?: string }): Observable<any> {

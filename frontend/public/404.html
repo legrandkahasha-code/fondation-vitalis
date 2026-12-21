@@ -3,27 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vitalis Center EUP</title>
+  <meta http-equiv="refresh" content="0;url=/">
+  <title>Redirection — Vitalis Center EUP</title>
   <style>
     .spa-loading {
-      font-family: sans-serif;
+      font-family: 'Public Sans', system-ui, -apple-system, sans-serif;
       text-align: center;
       margin-top: 20vh;
       color: #124F80;
     }
+    .spa-loading a {
+      color: #1C75BC;
+      font-weight: 600;
+    }
   </style>
-  <script>
-    // Stocke l'URL complète demandée puis redirige vers la racine SPA pour résolution Angular
-    var path = window.location.pathname;
-    var search = window.location.search;
-    var hash = window.location.hash;
-    sessionStorage.setItem('spa_redirect', path + search + hash);
-    window.location.replace('/');
-  </script>
 </head>
 <body>
-  <p class="spa-loading">
-    Chargement de Vitalis Center...
-  </p>
+  <div class="spa-loading">
+    <p>Redirection vers Vitalis Center EUP...</p>
+    <p><a href="/">Accéder à l’accueil</a></p>
+  </div>
 </body>
 </html>

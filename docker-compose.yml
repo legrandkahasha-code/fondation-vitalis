@@ -10,6 +10,11 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vitalis} -d ${POSTGRES_DB:-vitalis_center}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   minio:
     image: minio/minio:latest
@@ -32,11 +37,16 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-vitalis}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vitalis_center}}
       DIRECT_URL: ${DIRECT_URL:-postgresql://${POSTGRES_USER:-vitalis}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vitalis_center}}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be defined in .env}
+      NODE_ENV: ${NODE_ENV:-production}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4200}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:4200}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
       STORAGE_MODE: ${STORAGE_MODE:-local}
       PORT: 3000
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     volumes:
       - ./backend/uploads:/app/uploads
 

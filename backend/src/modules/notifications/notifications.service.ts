@@ -1,4 +1,5 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { Subject, Observable } from 'rxjs';
 import { filter } from 'rxjs/operators';
 
@@ -53,6 +54,28 @@ export interface NotificationPayload {
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   private subject = new Subject<NotificationPayload>();
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private sseTickets = new Map<string, { user: { id: string; etablissementId: string; role?: string }; expiresAt: number }>();
+
+  /** Émet un ticket opaque à usage unique (TTL 30s) pour ouvrir un flux SSE sans exposer le JWT dans l'URL. */
+  issueSseTicket(user: { id: string; etablissementId: string; role?: string }): string {
+    const now = Date.now();
+    for (const [k, v] of this.sseTickets.entries()) {
+      if (v.expiresAt <= now) this.sseTickets.delete(k);
+    }
+    const ticket = randomBytes(24).toString('hex');
+    this.sseTickets.set(ticket, { user, expiresAt: now + 30_000 });
+    return ticket;
+  }
+
+  /** Valide et consomme un ticket SSE à usage unique. */
+  consumeSseTicket(ticket: string): { id: string; etablissementId: string; role?: string } | null {
+    if (!ticket) return null;
+    const entry = this.sseTickets.get(ticket);
+    if (!entry) return null;
+    this.sseTickets.delete(ticket);
+    if (entry.expiresAt <= Date.now()) return null;
+    return entry.user;
+  }
 
   /**
    * Heartbeat Keep-Alive : envoie un signal toutes les 20s pour maintenir

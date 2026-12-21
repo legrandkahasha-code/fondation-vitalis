@@ -1,0 +1,153 @@
+<!-- 1. TOPBAR INSTITUTIONNELLE SOBRE (1 SEULE LIGNE) -->
+<div class="bg-[#071527] text-white text-xs py-2 px-4 sm:px-6 lg:px-8 border-b border-white/10 w-full">
+  <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <div class="flex items-center gap-2 font-medium min-w-0 text-[#E2E8F0]">
+      <span class="inline-block w-2 h-2 rounded-full bg-[#C8902A] shrink-0" aria-hidden="true"></span>
+      <span class="truncate">{{ topbarTexte }}</span>
+    </div>
+    <div class="flex items-center gap-4 shrink-0 text-xs">
+      @if (numeroAgrement) {
+        <span class="hidden md:inline font-mono text-[#CBD5E1] whitespace-nowrap">
+          Aut. {{ numeroAgrement }}
+        </span>
+      }
+      <a
+        href="#verifier"
+        (click)="onNavClick('#verifier', $event)"
+        class="text-[#FDBA74] hover:text-white font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+      >
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="hidden sm:inline">Vérifier un certificat</span>
+        <span class="sm:hidden">Vérifier</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- 2. NAVBAR PRINCIPALE (ÉPURÉE, 6 LIENS VISIBLES SUR DESKTOP, MENU MOBILE ACCESSIBLE) -->
+<header
+  class="border-b border-[#D7DBDE] bg-white px-4 sm:px-6 lg:px-8 sticky top-0 z-50 transition-shadow duration-200 w-full"
+  [class.shadow-sm]="isScrolled"
+>
+  <div class="max-w-7xl mx-auto h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
+
+    <!-- Identité : Logo Vitalis + Titre + Tutelle Ministère -->
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <a routerLink="/" class="flex items-center gap-2 sm:gap-2.5 min-w-0" title="Vitalis Center EUP — Accueil">
+        <img
+          src="assets/logo-vitalis.png"
+          alt="Logo Vitalis Center EUP"
+          width="44"
+          height="41"
+          class="h-8 sm:h-11 w-auto object-contain shrink-0"
+        />
+        <div class="flex flex-col justify-center min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs sm:text-base font-bold tracking-tight text-[#124F80] uppercase leading-none whitespace-nowrap">
+              Vitalis Center
+            </span>
+            <span class="px-1.5 py-0.5 bg-[#FDECDD] text-[#9A3D00] font-bold text-[11px] sm:text-xs rounded border border-[#C8902A]/40 leading-none shrink-0">
+              EUP
+            </span>
+          </div>
+          <span class="hidden xl:block text-xs text-[#4B5157] font-medium leading-tight mt-0.5 whitespace-nowrap">
+            Formation Professionnelle &amp; Technique
+          </span>
+        </div>
+      </a>
+
+      <div class="hidden sm:flex items-center pl-3 border-l border-[#D7DBDE] shrink-0">
+        <img
+          src="assets/logo-ministere.png"
+          alt="Ministère de la Formation Professionnelle — RDC"
+          width="110"
+          height="36"
+          class="h-9 w-auto object-contain shrink-0"
+          title="Tutelle : Ministère de la Formation Professionnelle — RDC"
+        />
+      </div>
+    </div>
+
+    <!-- Navigation Desktop (6 liens essentiels, tous visibles dès lg: 1024px) -->
+    <nav class="hidden lg:flex items-center gap-1 text-sm font-semibold text-[#1B1D1F]" aria-label="Navigation principale">
+      @for (item of navLinks; track item.href) {
+        <a
+          [href]="item.href"
+          (click)="onNavClick(item.href, $event)"
+          class="px-3 py-2 rounded-md text-[#2E3338] hover:text-[#124F80] hover:bg-[#F5F6F7] transition-colors whitespace-nowrap"
+        >
+          {{ item.label }}
+        </a>
+      }
+    </nav>
+
+    <!-- Action principale & Hamburger mobile -->
+    <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      @if (isAuthenticated) {
+        <a
+          routerLink="/dashboard"
+          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2.5 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
+        >
+          <span>Mon Espace</span>
+        </a>
+      } @else {
+        <a
+          routerLink="/login"
+          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2.5 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
+        >
+          <svg class="hidden sm:block w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+          </svg>
+          <span>Connexion</span>
+        </a>
+      }
+
+      <button
+        type="button"
+        (click)="toggleMobileMenu()"
+        class="lg:hidden min-w-[44px] min-h-[44px] p-2.5 text-[#124F80] hover:bg-[#F5F6F7] rounded-md border border-[#D7DBDE] transition-colors flex items-center justify-center cursor-pointer"
+        aria-label="Menu de navigation"
+        [attr.aria-expanded]="mobileMenuOpen"
+      >
+        @if (!mobileMenuOpen) {
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        } @else {
+          <svg class="w-5 h-5 text-[#124F80]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        }
+      </button>
+    </div>
+  </div>
+
+  <!-- Menu Mobile déroulant -->
+  @if (mobileMenuOpen) {
+    <nav
+      class="lg:hidden bg-white border-t border-[#D7DBDE] py-3 space-y-1 text-sm font-semibold max-h-[calc(100dvh-5rem)] overflow-y-auto"
+      aria-label="Navigation mobile"
+    >
+      @for (item of navLinks; track item.href) {
+        <a
+          [href]="item.href"
+          (click)="onNavClick(item.href, $event)"
+          class="block py-2.5 px-3 rounded-md text-[#1B1D1F] hover:bg-[#F5F6F7] hover:text-[#124F80]"
+        >
+          {{ item.label }}
+        </a>
+      }
+      <div class="pt-3 mt-2 border-t border-[#D7DBDE]">
+        <a
+          (click)="closeMobileMenu()"
+          [routerLink]="isAuthenticated ? '/dashboard' : '/login'"
+          class="w-full btn btn-primary rounded-md text-sm py-3 text-center block font-semibold"
+        >
+          {{ isAuthenticated ? 'Accéder à mon espace' : 'Connexion à mon espace' }}
+        </a>
+      </div>
+    </nav>
+  }
+</header>

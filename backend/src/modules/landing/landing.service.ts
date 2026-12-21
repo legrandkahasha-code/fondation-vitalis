@@ -202,56 +202,23 @@ export class LandingService {
     const secteurs = allSections.filter((s: any) => s.typeSection === 'secteur');
     const faq = allSections.filter((s: any) => s.typeSection === 'faq');
 
-    // 4. Récupérer les actualités actives
-    let actualites = await this.db.landingPageActualite.findMany({
+    // 4. Récupérer les actualités actives (aucun contenu fictif auto-injecté)
+    const actualites = await this.db.landingPageActualite.findMany({
       where: { actif: true },
       orderBy: [{ aLaUne: 'desc' }, { ordre: 'asc' }, { datePublication: 'desc' }],
     });
 
-    if (actualites.length === 0) {
-      const countActualites = await this.db.landingPageActualite.count();
-      if (countActualites === 0) {
-        await this.seedDefaultActualites();
-        actualites = await this.db.landingPageActualite.findMany({
-          where: { actif: true },
-          orderBy: [{ aLaUne: 'desc' }, { ordre: 'asc' }, { datePublication: 'desc' }],
-        });
-      }
-    }
-
-    // 5. Récupérer les témoignages actifs
-    let temoignages = await this.db.landingPageTemoignage.findMany({
+    // 5. Récupérer les témoignages actifs (uniquement ceux validés par l'admin)
+    const temoignages = await this.db.landingPageTemoignage.findMany({
       where: { actif: true },
       orderBy: { ordre: 'asc' },
     });
 
-    if (temoignages.length === 0) {
-      const countTem = await this.db.landingPageTemoignage.count();
-      if (countTem === 0) {
-        await this.seedDefaultTemoignages();
-        temoignages = await this.db.landingPageTemoignage.findMany({
-          where: { actif: true },
-          orderBy: { ordre: 'asc' },
-        });
-      }
-    }
-
-    // 6. Récupérer les Formateurs d'élite actifs
-    let formateurs = await this.db.landingPageFormateur.findMany({
+    // 6. Récupérer les formateurs actifs (uniquement ceux renseignés par l'admin)
+    const formateurs = await this.db.landingPageFormateur.findMany({
       where: { actif: true },
       orderBy: { ordre: 'asc' },
     });
-
-    if (formateurs.length === 0) {
-      const countFormateurs = await this.db.landingPageFormateur.count();
-      if (countFormateurs === 0) {
-        await this.seedDefaultFormateurs();
-        formateurs = await this.db.landingPageFormateur.findMany({
-          where: { actif: true },
-          orderBy: { ordre: 'asc' },
-        });
-      }
-    }
 
     // 7. Récupérer les Espaces Campus / Ateliers actifs et publiés (100% contrôlés par l'administrateur)
     const campus = await this.db.landingPageCampus.findMany({
@@ -276,22 +243,11 @@ export class LandingService {
       },
     });
 
-    // 8. Récupérer les Logos Partenaires actifs
-    let partenaires = await this.db.landingPagePartenaire.findMany({
+    // 8. Récupérer les logos partenaires actifs (uniquement conventions réelles validées par l'admin)
+    const partenaires = await this.db.landingPagePartenaire.findMany({
       where: { actif: true },
       orderBy: { ordre: 'asc' },
     });
-
-    if (partenaires.length === 0) {
-      const countPartenaires = await this.db.landingPagePartenaire.count();
-      if (countPartenaires === 0) {
-        await this.seedDefaultPartenaires();
-        partenaires = await this.db.landingPagePartenaire.findMany({
-          where: { actif: true },
-          orderBy: { ordre: 'asc' },
-        });
-      }
-    }
 
     // 9. Récupérer les catégories de formations officielles actives
     const categories = await this.prisma.categorieFormation.findMany({
@@ -396,7 +352,7 @@ export class LandingService {
           duree: f.duree || '40 Heures',
           debouches: f.debouches || debouchesDefaut,
           prerequis: f.prerequis || (niveau?.libelle ? `Niveau ${niveau.libelle} ou expérience équivalente` : 'Niveau secondaire ou test de positionnement'),
-          badgeTexte: f.badgeTexte || (f.aLaUne ? '⭐ Formation Vedette' : 'Session ouverte'),
+          badgeTexte: f.badgeTexte || (f.aLaUne ? 'Formation à la une' : 'Session ouverte'),
           aLaUne: Boolean(f.aLaUne),
           modulesCount: f._count?.modules || 0,
           filiereId: filiere?.id || null,
@@ -729,7 +685,7 @@ export class LandingService {
 
     const qrUrl = origin
       ? `${origin.replace(/\/$/, '')}/#formulaire-orientation`
-      : 'https://vitalis-center.cd/#formulaire-orientation';
+      : 'https://vitaliseup.org/#formulaire-orientation';
 
     return this.pdfService.generateBrochureCataloguePdf({
       anneeSession: '2026',
@@ -1442,9 +1398,9 @@ export class LandingService {
         verifSousTitre: 'Entrez le numéro de série officiel délivré par Vitalis Center pour vérifier son authenticité en temps réel auprès du registre officiel.',
         verifExempleNumero: 'CERT-2026-00001',
         contactAdresse: 'Kinshasa, République Démocratique du Congo',
-        contactEmail: 'contact@vitalis-center.cd',
+        contactEmail: 'contact@vitaliseup.org',
         contactHoraires: 'Lundi – Vendredi : 08h00 – 16h30 | Samedi : 08h30 – 12h30',
-        contactTelephone: '+243 ...',
+        contactTelephone: '',
         contactWhatsapp: '+243843010337',
         whatsappMessage: DEFAULT_WHATSAPP_MESSAGE,
         whatsappActif: true,
@@ -1511,7 +1467,7 @@ export class LandingService {
         typeSection: 'avantage',
         titre: 'Diplôme Reconnu par l\'État',
         sousTitre: 'Agrément National',
-        description: 'Formations validées par le Ministère de la Formation Professionnelle pour une insertion professionnelle garantie.',
+        description: 'Formations validées par le Ministère de la Formation Professionnelle pour préparer concrètement à l\'emploi.',
         ordre: 1,
         couleur: '#1C75BC',
       },

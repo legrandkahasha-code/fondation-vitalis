@@ -3,6 +3,7 @@ import { LandingService } from './landing.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../../common/services/storage.service';
+import { PdfService } from '../../common/services/pdf.service';
 import { BadRequestException } from '@nestjs/common';
 
 describe('LandingService', () => {
@@ -22,13 +23,14 @@ describe('LandingService', () => {
         heroSousTitre: 'Description',
         heroImageAlt: 'Étudiants en atelier',
         heroImageDroitConfirme: true,
+        heroCtaLien: '#formulaire-orientation',
         statsLaureats: 1200,
         statsTauxReussite: 94,
         statsFilieres: 15,
         statsTitresVerif: 100,
       }),
       create: jest.fn(),
-      update: jest.fn(),
+      update: jest.fn().mockResolvedValue({}),
     },
     landingPageSection: {
       findMany: jest.fn().mockResolvedValue([
@@ -122,7 +124,28 @@ describe('LandingService', () => {
     isLocalUploadExists: jest.fn().mockReturnValue(true),
   };
 
+  const mockPdfService = {
+    generateBrochureCataloguePdf: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4 mock brochure')),
+    generateCertificatPdf: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4 mock certificat')),
+  };
+
   beforeEach(async () => {
+    jest.clearAllMocks();
+    LandingService.invalidateCache();
+    mockPrismaService.landingPageSettings.findFirst.mockResolvedValue({
+      id: '123e4567-e89b-12d3-a456-426614174000',
+      heroTitre: 'Vitalis Center, la formation professionnelle',
+      heroSousTitre: 'Description',
+      heroImageAlt: 'Étudiants en atelier',
+      heroImageDroitConfirme: true,
+      heroCtaLien: '#formulaire-orientation',
+      statsLaureats: 1200,
+      statsTauxReussite: 94,
+      statsFilieres: 15,
+      statsTitresVerif: 100,
+    });
+    mockPrismaService.landingPageSettings.update.mockResolvedValue({});
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         LandingService,
@@ -137,6 +160,10 @@ describe('LandingService', () => {
         {
           provide: StorageService,
           useValue: mockStorageService,
+        },
+        {
+          provide: PdfService,
+          useValue: mockPdfService,
         },
       ],
     }).compile();
@@ -198,6 +225,7 @@ describe('LandingService', () => {
   it('expose le widget public quand l\'admin a activé WhatsApp', async () => {
     mockPrismaService.landingPageSettings.findFirst.mockResolvedValue({
       id: '123e4567-e89b-12d3-a456-426614174000',
+      heroCtaLien: '#formulaire-orientation',
       whatsappActif: true,
       contactWhatsapp: '+243843010337',
       whatsappMessage: 'Bonjour',
@@ -222,6 +250,7 @@ describe('LandingService', () => {
     it('révoque heroImageDroitConfirme si heroImageAlt est vidé', async () => {
       mockPrismaService.landingPageSettings.findFirst.mockResolvedValue({
         id: '123e4567-e89b-12d3-a456-426614174000',
+        heroCtaLien: '#formulaire-orientation',
         heroImage: '/uploads/hero/test.jpg',
         heroImageAlt: 'Ancien texte alternatif',
         heroImageDroitConfirme: true,
@@ -249,6 +278,7 @@ describe('LandingService', () => {
     it('refuse de confirmer le droit à l\'image sans alt', async () => {
       mockPrismaService.landingPageSettings.findFirst.mockResolvedValue({
         id: '123e4567-e89b-12d3-a456-426614174000',
+        heroCtaLien: '#formulaire-orientation',
         heroImage: '/uploads/hero/test.jpg',
         heroImageAlt: '',
         heroImageDroitConfirme: false,

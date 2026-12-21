@@ -22,24 +22,45 @@ export class AuthService {
   private isReadySubject = new BehaviorSubject<boolean>(false);
   public isReady$ = this.isReadySubject.asObservable();
 
+  private hasLocalStorage(): boolean {
+    try {
+      return typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
+    } catch {
+      return false;
+    }
+  }
+
+  private getStoredItem(key: string): string | null {
+    return this.hasLocalStorage() ? localStorage.getItem(key) : null;
+  }
+
+  private setStoredItem(key: string, value: string): void {
+    if (this.hasLocalStorage() && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(key, value);
+    }
+  }
+
+  private removeStoredItem(key: string): void {
+    if (this.hasLocalStorage() && typeof localStorage.removeItem === 'function') {
+      localStorage.removeItem(key);
+    }
+  }
+
   constructor(private http: HttpClient, private router: Router) {
-    const token = localStorage.getItem('vitalis_token');
-    const savedUser = localStorage.getItem('vitalis_user');
+    const token = this.getStoredItem('vitalis_token');
+    const savedUser = this.getStoredItem('vitalis_user');
 
     if (savedUser) {
       try {
         const user = JSON.parse(savedUser);
         this.currentUserSubject.next(user);
-      } catch (e) {
-        console.warn('[AuthService] Erreur lecture cache utilisateur:', e);
+      } catch {
+        /* cache utilisateur invalide ignoré */
       }
     }
 
     if (token) {
-      // Mark ready immediately so routes & guards can activate with cached user
       this.isReadySubject.next(true);
-
-      // Refresh / validate profile in background
       this.loadMe().subscribe();
     } else {
       this.isReadySubject.next(true);
@@ -51,15 +72,15 @@ export class AuthService {
   }
 
   get isAuthenticated(): boolean {
-    return !!localStorage.getItem('vitalis_token');
+    return !!this.getStoredItem('vitalis_token');
   }
 
   get token(): string | null {
-    return localStorage.getItem('vitalis_token');
+    return this.getStoredItem('vitalis_token');
   }
 
   get refreshTokenValue(): string | null {
-    return localStorage.getItem('vitalis_refresh');
+    return this.getStoredItem('vitalis_refresh');
   }
 
   get isAdminCentre(): boolean {
@@ -86,15 +107,12 @@ export class AuthService {
     return this.http.get<Utilisateur>(`${this.apiUrl}/me`).pipe(
       tap((user) => {
         if (user) {
-          localStorage.setItem('vitalis_user', JSON.stringify(user));
+          this.setStoredItem('vitalis_user', JSON.stringify(user));
           this.currentUserSubject.next(user);
-          console.log('[AuthService] Profil actualisé avec succès depuis l’API:', user.email);
         }
       }),
       catchError((err) => {
-        const statusText = err?.status ? `HTTP ${err.status}` : 'serveur injoignable / hors ligne';
-        console.warn(`[AuthService] loadMe() non-bloquant (${statusText}) — session active via cache local`);
-        if (err?.status === 401 && !localStorage.getItem('vitalis_refresh')) {
+        if (err?.status === 401 && !this.getStoredItem('vitalis_refresh')) {
           this.clearSession();
         }
         return of(this.currentUserSubject.value);
@@ -129,14 +147,14 @@ export class AuthService {
   }
 
   doRefreshToken(): Observable<{ accessToken: string; refreshToken: string }> {
-    const refresh = localStorage.getItem('vitalis_refresh');
+    const refresh = this.getStoredItem('vitalis_refresh');
     return this.http.post<{ accessToken: string; refreshToken: string }>(
       `${this.apiUrl}/refresh`,
       { refreshToken: refresh }
     ).pipe(
       tap((res) => {
-        localStorage.setItem('vitalis_token', res.accessToken);
-        localStorage.setItem('vitalis_refresh', res.refreshToken);
+        this.setStoredItem('vitalis_token', res.accessToken);
+        this.setStoredItem('vitalis_refresh', res.refreshToken);
       }),
     );
   }
@@ -149,7 +167,7 @@ export class AuthService {
     return this.http.put<{ success: boolean; utilisateur: Utilisateur }>(`${this.apiUrl}/me`, data).pipe(
       tap((res) => {
         if (res.utilisateur) {
-          localStorage.setItem('vitalis_user', JSON.stringify(res.utilisateur));
+          this.setStoredItem('vitalis_user', JSON.stringify(res.utilisateur));
           this.currentUserSubject.next(res.utilisateur);
         }
       }),
@@ -157,15 +175,15 @@ export class AuthService {
   }
 
   private storeSession(res: AuthResponse): void {
-    localStorage.setItem('vitalis_token', res.accessToken);
-    localStorage.setItem('vitalis_refresh', res.refreshToken);
-    localStorage.setItem('vitalis_user', JSON.stringify(res.utilisateur));
+    this.setStoredItem('vitalis_token', res.accessToken);
+    this.setStoredItem('vitalis_refresh', res.refreshToken);
+    this.setStoredItem('vitalis_user', JSON.stringify(res.utilisateur));
     this.currentUserSubject.next(res.utilisateur);
     this.isReadySubject.next(true);
   }
 
   logout(): void {
-    const refresh = localStorage.getItem('vitalis_refresh');
+    const refresh = this.getStoredItem('vitalis_refresh');
     if (refresh) {
       this.http.post(`${this.apiUrl}/logout`, { refreshToken: refresh }).subscribe({
         error: () => {}, // silencieux si hors ligne
@@ -176,9 +194,9 @@ export class AuthService {
   }
 
   private clearSession(): void {
-    localStorage.removeItem('vitalis_token');
-    localStorage.removeItem('vitalis_refresh');
-    localStorage.removeItem('vitalis_user');
+    this.removeStoredItem('vitalis_token');
+    this.removeStoredItem('vitalis_refresh');
+    this.removeStoredItem('vitalis_user');
     this.currentUserSubject.next(null);
   }
 

@@ -322,59 +322,26 @@ export class PdfService {
     return null;
   }
 
-  private resolveFormationImagePath(imageUrl?: string | null, category?: string, title?: string): string | null {
-    const campusDir = path.resolve('d:/Vitalis centeur/frontend/public/assets/campus');
-    const actuDir = path.resolve('d:/Vitalis centeur/frontend/public/assets/actualites');
-    const uploadsDir = path.resolve('d:/Vitalis centeur/backend/uploads/formations/images');
+  private resolveFormationImagePath(imageUrl?: string | null, _category?: string, _title?: string): string | null {
+    if (!imageUrl || !imageUrl.trim()) return null;
+    const raw = imageUrl.trim();
+    if (raw.includes('..') || raw.includes('\0')) return null;
 
-    const labInfo = path.join(campusDir, 'lab-informatique.jpg');
-    const atelierEnergie = path.join(campusDir, 'atelier-energie.jpg');
-    const centreExamen = path.join(campusDir, 'centre-examen.jpg');
-    const actuApc = path.join(actuDir, 'actu-atelier-apc.jpg');
-    const salleConf = path.join(campusDir, 'salle-conferences.jpg');
-
-    if (imageUrl && imageUrl.trim()) {
-      const clean = imageUrl.trim().replace(/^\/?uploads\//, '');
-      const p1 = path.resolve('d:/Vitalis centeur/backend/uploads', clean);
-      if (fs.existsSync(p1)) return p1;
-      const p2 = path.join(uploadsDir, path.basename(clean));
-      if (fs.existsSync(p2)) return p2;
-      if (fs.existsSync(imageUrl)) return imageUrl;
+    const clean = raw.replace(/^\/?uploads\//, '');
+    const candidateDirs = [
+      path.resolve(process.cwd(), 'uploads'),
+      path.resolve(process.cwd(), 'backend', 'uploads'),
+    ];
+    for (const dir of candidateDirs) {
+      const candidate = path.resolve(dir, clean);
+      if (candidate.startsWith(dir + path.sep) && fs.existsSync(candidate)) {
+        return candidate;
+      }
+      const inFormations = path.join(dir, 'formations', 'images', path.basename(clean));
+      if (inFormations.startsWith(dir + path.sep) && fs.existsSync(inFormations)) {
+        return inFormations;
+      }
     }
-
-    const t = (title || '').toLowerCase();
-    const c = (category || '').toLowerCase();
-
-    if (t.includes('couture') || t.includes('artisanat') || t.includes('mode')) {
-      if (fs.existsSync(actuApc)) return actuApc;
-    }
-    if (t.includes('électricité') || t.includes('bâtiment') || t.includes('énergie') || t.includes('solaire')) {
-      if (fs.existsSync(atelierEnergie)) return atelierEnergie;
-    }
-    if (t.includes('bureautique') || t.includes('gestion') || t.includes('comptabilité')) {
-      if (fs.existsSync(centreExamen)) return centreExamen;
-    }
-    if (t.includes('agentique')) {
-      const p = path.join(uploadsDir, 'bdb9b613-e2d4-4949-9044-40c4c7e9c4f2-gpt-image-2_genere_moi_l_afficher_Informatique_Technologies_.jpg');
-      if (fs.existsSync(p)) return p;
-    }
-    if (t.includes('réseaux')) {
-      const p = path.join(uploadsDir, '0392e5b9-3ca2-45cc-92cc-fc97b9a5358e-gpt-image-2_g_n_rer_moi_l_image_D_ploiement_National_du_Syst.jpg');
-      if (fs.existsSync(p)) return p;
-    }
-
-    if (c.includes('tech') || c.includes('information')) {
-      if (fs.existsSync(labInfo)) return labInfo;
-    }
-    if (c.includes('artisanat')) {
-      if (fs.existsSync(actuApc)) return actuApc;
-    }
-    if (c.includes('technique') || c.includes('btp')) {
-      if (fs.existsSync(atelierEnergie)) return atelierEnergie;
-    }
-
-    if (fs.existsSync(labInfo)) return labInfo;
-    if (fs.existsSync(salleConf)) return salleConf;
     return null;
   }
 

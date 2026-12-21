@@ -18,14 +18,16 @@ export class App implements OnInit {
   ) {}
 
   ngOnInit() {
-    // Restauration de l'URL si arrivée via un fallback 404 de l'hébergeur statique
+    // Restauration sécurisée de l'URL si arrivée via un fallback 404 de l'hébergeur statique
     try {
       const redirect = sessionStorage.getItem('spa_redirect');
       if (redirect) {
         sessionStorage.removeItem('spa_redirect');
-        this.router.navigateByUrl(redirect);
+        if (redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\')) {
+          this.router.navigateByUrl(redirect);
+        }
       }
-    } catch (e) {
+    } catch {
       // Ignorer si sessionStorage indisponible
     }
 

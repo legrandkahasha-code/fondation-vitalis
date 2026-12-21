@@ -13,6 +13,8 @@ export const routes: Routes = [
   { path: 'certificats/verifier/:numeroSerie', loadComponent: () => import('./modules/certificats/verify/verify.component').then(m => m.VerifyComponent) },
   { path: 'verifier', redirectTo: 'certificats/verifier', pathMatch: 'full' },
   { path: 'verifier/:numeroSerie', redirectTo: 'certificats/verifier/:numeroSerie' },
+  { path: 'mentions-legales', loadComponent: () => import('./modules/legal/mentions-legales.component').then(m => m.MentionsLegalesComponent) },
+  { path: 'confidentialite', loadComponent: () => import('./modules/legal/confidentialite.component').then(m => m.ConfidentialiteComponent) },
 
   // Tableau de bord multi-rôle (ADMIN, FORMATEUR, PERSONNEL) - Les APPRENANTS sont automatiquement redirigés vers /apprenant/dashboard
   { path: 'dashboard', canActivate: [staffGuard], loadComponent: () => import('./modules/dashboard/dashboard.component').then(m => m.DashboardComponent) },

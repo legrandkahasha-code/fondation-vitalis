@@ -82,6 +82,7 @@ export interface HeroSlideItem {
 
 
 import { LandingHeroComponent } from './components/landing-hero/landing-hero.component';
+import { LandingHeaderComponent } from './components/landing-header/landing-header.component';
 
 /**
  * Logique de filtrage et limitation de la liste des ateliers du campus :
@@ -105,7 +106,7 @@ export function filterCampusList<T extends { afficherMobile?: boolean | null }>(
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, LandingHeroComponent],
+  imports: [CommonModule, RouterLink, FormsModule, LandingHeroComponent, LandingHeaderComponent],
   templateUrl: './landing.component.html',
 })
 export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -116,11 +117,12 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('statsSection') statsSection?: ElementRef;
 
   isLoadingLanding: boolean = true;
+  landingLoadError: boolean = false;
   showScrollTop: boolean = false;
+  showFloatingCta: boolean = false;
   scrollProgress: number = 0;
 
   searchCertNumero: string = '';
-  mobileMenuOpen: boolean = false;
   categorieActive: string = 'toutes';
   rechercheMotCle: string = '';
   isScanning: boolean = false;
@@ -163,14 +165,14 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     verifSousTitre: 'Entrez le numéro de série officiel délivré par Vitalis Center pour vérifier son authenticité en temps réel auprès du registre officiel.',
     verifExempleNumero: 'CERT-2026-00001',
     contactAdresse: 'Kinshasa, République Démocratique du Congo',
-    contactEmail: 'contact@vitalis-center.cd',
+    contactEmail: 'contact@vitaliseup.org',
     contactHoraires: 'Lundi – Vendredi : 08h00 – 16h30 | Samedi : 08h30 – 12h30',
-    contactTelephone: '+243 ...',
+    contactTelephone: '',
     contactWhatsapp: '+243843010337',
     whatsappMessage: DEFAULT_WHATSAPP_MESSAGE,
     whatsappActif: false,
-    socialLinkedin: 'https://www.linkedin.com/company/vitalis-center',
-    socialFacebook: 'https://facebook.com/vitaliscenter',
+    socialLinkedin: '',
+    socialFacebook: '',
     socialYoutube: '',
     mapEmbedUrl: '',
     footerDescription: 'Vitalis Center EUP (Établissement d\'Utilité Publique) · Centre de formation professionnelle et technique agréé par le Ministère de la Formation Professionnelle de la RDC.',
@@ -181,10 +183,10 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Sections
   avantagesList: LandingPageSection[] = [
-    { id: '1', typeSection: 'avantage', titre: 'Diplôme Reconnu par l\'État', sousTitre: 'Agrément National', description: 'Formations validées sous la tutelle du Ministère de la Formation Professionnelle pour une insertion professionnelle garantie.', icone: 'diplome', ordre: 1, couleur: '#1C75BC', actif: true },
-    { id: '2', typeSection: 'avantage', titre: 'Formateurs Experts de Terrain', sousTitre: 'Corps Pédagogique', description: 'Des professionnels chevronnés transmettant un savoir-faire immédiatement opérationnel en entreprise.', icone: 'formateur', ordre: 2, couleur: '#F0791E', actif: true },
+    { id: '1', typeSection: 'avantage', titre: 'Diplôme Reconnu par l\'État', sousTitre: 'Agrément National', description: 'Formations validées sous la tutelle du Ministère de la Formation Professionnelle pour préparer concrètement à l\'emploi.', icone: 'diplome', ordre: 1, couleur: '#1C75BC', actif: true },
+    { id: '2', typeSection: 'avantage', titre: 'Formateurs de Terrain', sousTitre: 'Corps Pédagogique', description: 'Des professionnels transmettant un savoir-faire directement applicable en entreprise.', icone: 'formateur', ordre: 2, couleur: '#9A3D00', actif: true },
     { id: '3', typeSection: 'avantage', titre: 'Espace Numérique Dédié', sousTitre: 'Digitalisation', description: 'Accès aux supports de cours, devoirs, évaluations et suivi continu des compétences.', icone: 'digital', ordre: 3, couleur: '#124F80', actif: true },
-    { id: '4', typeSection: 'avantage', titre: 'Certificats Infalsifiables', sousTitre: 'Anti-Fraude', description: 'Nomenclature séquentielle inaltérable et vérification publique instantanée via QR code.', icone: 'securite', ordre: 4, couleur: '#00A859', actif: true },
+    { id: '4', typeSection: 'avantage', titre: 'Certificats Vérifiables', sousTitre: 'Authenticité', description: 'Numéro de série unique, empreinte SHA-256 et vérification publique en ligne via QR code.', icone: 'securite', ordre: 4, couleur: '#276B44', actif: true },
   ];
 
   pedagogieList: LandingPageSection[] = [
@@ -219,84 +221,19 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     { question: 'Des stages pratiques en entreprise sont-ils organisés ?', reponse: 'Oui. Grâce à nos conventions-cadres avec des employeurs majeurs en RDC (banques, télécoms, régies publiques, mines), les apprenants bénéficient de stages d\'immersion professionnelle encadrés menant directement à l\'embauche.', ouvert: false, categorie: 'ENTREPRISES' },
   ];
 
-  // Actualités du Centre — Visuels institutionnels localisés
-  actualitesList: LandingPageActualite[] = [
-    {
-      id: '1',
-      titre: 'Déploiement National du Système Numérique Vitalis & Registre des Certifications Sécurisées',
-      chapeau: 'Vitalis Center EUP officialise la mise en service de sa plateforme LMS et de certification sécurisée avec vérification par QR code et numéro de série infalsifiable.',
-      contenu: 'Sous la tutelle du Ministère de la Formation Professionnelle, Vitalis Center franchit une étape historique dans la modernisation des dispositifs d\'apprentissage. La plateforme permet désormais un suivi individualisé des compétences, une évaluation rigoureuse par approche APC, et une authentification publique instantanée des attestations délivrées.',
-      categorie: 'INNOVATION',
-      badgeCouleur: '#1C75BC',
-      imageUrl: 'assets/actualites/actu-lms-deploiement.jpg',
-      auteur: 'Direction Générale & Innovation',
-      aLaUne: true,
-      ordre: 1,
-      actif: true,
-      datePublication: new Date(),
-    },
-    {
-      id: '2',
-      titre: 'Lancement Officiel de la Campagne d\'Orientation et d\'Admission — Session 2026',
-      chapeau: 'Les inscriptions sont officiellement ouvertes pour les 15 filières d\'excellence professionnelle réparties dans l\'ensemble du réseau national.',
-      contenu: 'Les candidats, cadres et professionnels en reconversion peuvent dès maintenant formuler leurs vœux d\'orientation. Les directions pédagogiques de chaque antenne assurent des entretiens d\'admission personnalisés afin d\'orienter chaque profil vers la filière la plus adaptée à ses ambitions.',
-      categorie: 'ADMISSIONS',
-      badgeCouleur: '#F0791E',
-      imageUrl: 'assets/actualites/actu-campagne-admission.jpg',
-      auteur: 'Secrétariat Général aux Admissions',
-      aLaUne: false,
-      ordre: 2,
-      actif: true,
-      datePublication: new Date(),
-    },
-    {
-      id: '3',
-      titre: 'Accords Stratégiques avec les Entreprises Publiques et Privées pour l\'Insertion Immédiate',
-      chapeau: 'Signature d\'accords-cadres pour garantir des stages pratiques en entreprise et l\'embauche directe des lauréats certifiés.',
-      contenu: 'Dans le cadre de sa mission d\'utilité publique, Vitalis Center a consolidé des partenariats avec les fédérations d\'entreprises et les régies publiques. Ces conventions garantissent des immersions sur le terrain dès le deuxième semestre de formation et des opportunités d\'embauche directe pour les meilleurs apprenants.',
-      categorie: 'PARTENARIAT',
-      badgeCouleur: '#276B44',
-      imageUrl: 'assets/actualites/actu-partenariat-entreprises.jpg',
-      auteur: 'Direction des Relations Extérieures',
-      aLaUne: false,
-      ordre: 3,
-      actif: true,
-      datePublication: new Date(),
-    },
-    {
-      id: '4',
-      titre: 'Atelier National sur l\'Approche Pédagogique par Compétences (APC) et Harmonisation Métiers',
-      chapeau: 'Formation intensive des formateurs et inspecteurs pédagogiques pour l\'application des référentiels internationaux.',
-      contenu: 'Durant 5 jours, l\'ensemble du corps enseignant et des directeurs de filière ont participé au séminaire d\'harmonisation des maquettes de cours et des critères d\'évaluation. Cette standardisation garantit un niveau d\'excellence homogène dans toutes les antennes satellites du pays.',
-      categorie: 'PEDAGOGIE',
-      badgeCouleur: '#124F80',
-      imageUrl: 'assets/actualites/actu-atelier-apc.jpg',
-      auteur: 'Inspection Pédagogique Nationale',
-      aLaUne: false,
-      ordre: 4,
-      actif: true,
-      datePublication: new Date(),
-    },
-  ];
+  // Actualités du Centre — Aucun faux contenu statique : alimenté exclusivement par l'API
+  actualitesList: LandingPageActualite[] = [];
 
   selectedCategorieActualite: string = 'TOUS';
   selectedArticle: LandingPageActualite | null = null;
 
-  // --- ÉTAT DU SLIDER HERO CINÉMATIQUE INTERACTIF (ROTATION ATELIERS & EXCELLENCE) ---
-  currentHeroIndex: number = 0;
-  heroSliderProgress: number = 0; // 0 à 100%
-  isHeroSliderPaused: boolean = false;
-  private heroSliderTimer: any = null;
-  private readonly HERO_SLIDE_DURATION_MS = 6500;
-  private readonly HERO_TICK_INTERVAL_MS = 65;
-
+  // --- ÉTAT DU HERO ---
   get heroSlides(): HeroSlideItem[] {
-    // Le Hero est 100% géré par les paramètres configurés par l'administrateur
     return [
       {
         id: 'officiel',
         badge: '',
-        badgeCouleur: '#2AA9A0',
+        badgeCouleur: '#124F80',
         atelierTag: 'Campus Central · Titres d\'État',
         tabTitle: 'Présentation d\'État',
         titre: this.settings.heroTitre || 'Vitalis Center, la formation professionnelle reconnue par l\'État',
@@ -314,71 +251,10 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get heroReassurances(): string[] {
     return [
-      this.settings.heroReassurance1 || 'Certificat officiel infalsifiable (QR Code)',
-      this.settings.heroReassurance2 || 'Ateliers pratiques & Équipements réels',
-      this.settings.heroReassurance3 || 'Immersion professionnelle active',
+      this.settings.heroReassurance1 || 'Certificat vérifiable par QR Code et SHA-256',
+      this.settings.heroReassurance2 || 'Ateliers pratiques & encadrement terrain',
+      this.settings.heroReassurance3 || 'Approche par compétences (APC)',
     ];
-  }
-
-  get currentHeroSlide(): HeroSlideItem {
-    const list = this.heroSlides;
-    return list[this.currentHeroIndex % list.length];
-  }
-
-  startHeroSliderLoop(): void {
-    this.stopHeroSliderLoop();
-    this.ngZone.runOutsideAngular(() => {
-      this.heroSliderTimer = setInterval(() => {
-        if (!this.isHeroSliderPaused && this.heroSlides.length > 1) {
-          this.heroSliderProgress += (this.HERO_TICK_INTERVAL_MS / this.HERO_SLIDE_DURATION_MS) * 100;
-          if (this.heroSliderProgress >= 100) {
-            this.heroSliderProgress = 0;
-            this.ngZone.run(() => {
-              this.nextHeroSlide();
-            });
-          } else {
-            this.cdr.markForCheck();
-          }
-        }
-      }, this.HERO_TICK_INTERVAL_MS);
-    });
-  }
-
-  stopHeroSliderLoop(): void {
-    if (this.heroSliderTimer) {
-      clearInterval(this.heroSliderTimer);
-      this.heroSliderTimer = null;
-    }
-  }
-
-  nextHeroSlide(): void {
-    const total = this.heroSlides.length;
-    if (total <= 1) return;
-    this.currentHeroIndex = (this.currentHeroIndex + 1) % total;
-    this.heroSliderProgress = 0;
-    this.cdr.markForCheck();
-  }
-
-  prevHeroSlide(): void {
-    const total = this.heroSlides.length;
-    if (total <= 1) return;
-    this.currentHeroIndex = (this.currentHeroIndex - 1 + total) % total;
-    this.heroSliderProgress = 0;
-    this.cdr.markForCheck();
-  }
-
-  goToHeroSlide(index: number): void {
-    this.currentHeroIndex = index;
-    this.heroSliderProgress = 0;
-    this.cdr.markForCheck();
-  }
-
-  pauseHeroSlider(): void {
-    this.isHeroSliderPaused = true;
-  }
-
-  resumeHeroSlider(): void {
-    this.isHeroSliderPaused = false;
   }
 
   isDownloadingBrochure: boolean = false;
@@ -544,11 +420,11 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   categoriesDisponibles = [
-    { id: 'INNOVATION', label: 'Innovation & Tech', icone: '💡' },
-    { id: 'ADMISSIONS', label: 'Admissions & Inscriptions', icone: '📬' },
-    { id: 'PARTENARIAT', label: 'Partenariats & Insertion', icone: '🤝' },
-    { id: 'PEDAGOGIE', label: 'Pédagogie & APC', icone: '📚' },
-    { id: 'VIE_DU_CENTRE', label: 'Vie du Centre', icone: '🏛️' },
+    { id: 'INNOVATION', label: 'Innovation & Tech' },
+    { id: 'ADMISSIONS', label: 'Admissions & Inscriptions' },
+    { id: 'PARTENARIAT', label: 'Partenariats & Insertion' },
+    { id: 'PEDAGOGIE', label: 'Pédagogie & APC' },
+    { id: 'VIE_DU_CENTRE', label: 'Vie du Centre' },
   ];
 
   get actualitesFiltrees(): LandingPageActualite[] {
@@ -612,80 +488,15 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     this.toast.info('Titre de l\'actualité copié dans le presse-papier.');
   }
 
-  temoignagesList: LandingPageTemoignage[] = [
-    {
-      id: '1',
-      nomPrenom: 'Grace Mutombo Kabongo',
-      fonction: 'Responsable Informatique',
-      entreprise: 'Rawbank S.A.',
-      promotion: 'Promotion 2024 — Développement Web & Systèmes',
-      texte: "Grâce à Vitalis Center, j'ai obtenu les compétences concrètes qui m'ont ouvert les portes de Rawbank. Les ateliers pratiques m'ont permis de résoudre de vrais problèmes dès le premier jour en entreprise. C'est une formation qui forme vraiment.",
-      note: 5,
-      photo: 'assets/temoignages/grace-mutombo.jpg',
-      actif: true,
-      ordre: 1,
-    },
-    {
-      id: '2',
-      nomPrenom: 'Christian Luzolo Makiese',
-      fonction: 'Chef Comptable',
-      entreprise: 'Gécamines — Direction Financière',
-      promotion: 'Promotion 2023 — Gestion Comptable & Audit',
-      texte: "La rigueur de la méthode APC de Vitalis m'a appris à aller au-delà des théories. Mes formateurs avaient une vraie expérience de terrain. Aujourd'hui je manage une équipe de 7 comptables. Le certificat officiel a été décisif pour ma promotion interne.",
-      note: 5,
-      photo: 'assets/temoignages/christian-luzolo.jpg',
-      actif: true,
-      ordre: 2,
-    },
-    {
-      id: '3',
-      nomPrenom: 'Esperance Nzinga Mfumu',
-      fonction: 'Technicienne Réseaux',
-      entreprise: 'Vodacom Congo',
-      promotion: 'Promotion 2025 — Réseaux & Cybersécurité',
-      texte: "En tant que femme dans un secteur technique, Vitalis Center m'a donné la confiance et les compétences pour réussir. Les labs réseau sont identiques à ceux qu'on retrouve en entreprise. Je recommande cette formation à toutes les jeunes femmes qui veulent s'affirmer dans le numérique.",
-      note: 5,
-      photo: 'assets/temoignages/esperance-nzinga.jpg',
-      actif: true,
-      ordre: 3,
-    },
-  ];
+  // Aucun témoignage, formateur ou partenaire fictif : alimenté exclusivement par l'API
+  temoignagesList: LandingPageTemoignage[] = [];
+  formateursList: FormateurItem[] = [];
+  logosPartenaires: LogoPartenaire[] = [];
 
-  // --- FORMATEURS ---
-  formateursList: FormateurItem[] = [
-    {
-      nom: 'Prof. Jean-Baptiste Mbemba',
-      titre: 'Expert Réseaux & Cybersécurité',
-      specialite: 'Cisco CCNA · Sécurité Systèmes · Cloud AWS',
-      experience: '14 ans · Ex-Vodacom Congo',
-      photo: 'assets/formateurs/formateur-1.jpg',
-    },
-    {
-      nom: 'Mme Fatou Diallo-Kasongo',
-      titre: "Experte Gestion & Finance d'Entreprise",
-      specialite: 'Comptabilité OHADA · Audit · Contrôle de Gestion',
-      experience: '11 ans · Ex-Trust Merchant Bank',
-      photo: 'assets/formateurs/formateur-2.jpg',
-    },
-    {
-      nom: 'Ing. Patrick Tshimanga',
-      titre: 'Formateur Génie Électrique & BTP',
-      specialite: 'Installations industrielles · Énergie solaire · Maintenance',
-      experience: '9 ans · Ex-SNEL / Projets BEI',
-      photo: 'assets/formateurs/formateur-3.jpg',
-    },
-  ];
-
-  // --- LOGOS PARTENAIRES EMPLOYEURS ---
-  logosPartenaires: LogoPartenaire[] = [
-    { nom: 'Rawbank', logo: 'assets/partenaires/rawbank.png', secteur: 'Finance' },
-    { nom: 'Vodacom Congo', logo: 'assets/partenaires/vodacom.png', secteur: 'Télécom' },
-    { nom: 'Gécamines', logo: 'assets/partenaires/gecamines.png', secteur: 'Mines' },
-    { nom: 'SNEL', logo: 'assets/partenaires/snel.png', secteur: 'Énergie' },
-    { nom: 'Trust Merchant Bank', logo: 'assets/partenaires/tmb.png', secteur: 'Finance' },
-    { nom: 'Airtel Congo', logo: 'assets/partenaires/airtel.png', secteur: 'Télécom' },
-    { nom: 'REGIDESO', logo: 'assets/partenaires/regideso.png', secteur: 'Service public' },
-  ];
+  getStarString(note?: number): string {
+    const n = Math.max(1, Math.min(5, Math.round(Number(note) || 5)));
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  }
 
   // --- ESPACES DU CAMPUS & ATELIERS TECHNIQUES (100% GÉRÉS PAR L'ADMINISTRATEUR) ---
   private campusMobileQuery?: MediaQueryList;
@@ -720,21 +531,43 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   videoPresentationLocalUrl: string = '';
   videoPresentationIsLocal: boolean = false;
 
-  openVideoModal(): void {
-    const storedUrl = this.settings?.videoPresentationUrl;
-    let rawUrl = storedUrl && storedUrl.trim() ? storedUrl.trim() : 'https://www.youtube-nocookie.com/embed/9No-FiEInLA?rel=0';
-    console.log('[Vitalis] openVideoModal — videoPresentationUrl =', storedUrl, '→ rawUrl =', rawUrl);
+  private sanitizeEmbedUrl(rawUrl: string): string | null {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return null;
+      const host = parsed.hostname.toLowerCase();
+      const allowedHosts = [
+        'www.youtube-nocookie.com',
+        'youtube-nocookie.com',
+        'www.youtube.com',
+        'youtube.com',
+        'player.vimeo.com',
+        'maps.google.com',
+        'www.google.com',
+      ];
+      if (!allowedHosts.includes(host)) return null;
+      if (host.includes('google.com') && !parsed.pathname.startsWith('/maps')) return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
 
-    // Détecte si c'est une vidéo locale (téléversée depuis l'admin)
+  openVideoModal(): void {
+    const storedUrl = this.settings?.videoPresentationUrl?.trim();
+    if (!storedUrl) {
+      this.toast.info('Aucune vidéo de présentation n’est actuellement disponible.');
+      return;
+    }
+    let rawUrl = storedUrl;
+
     if (this.isVideoLocal(rawUrl)) {
       this.videoPresentationIsLocal = true;
       this.videoPresentationLocalUrl = this.getMediaUrl(rawUrl);
       this.videoPresentationSafeUrl = null;
-      console.log('[Vitalis] Vidéo locale détectée → lecteur natif HTML5, URL =', this.videoPresentationLocalUrl);
     } else {
       this.videoPresentationIsLocal = false;
       this.videoPresentationLocalUrl = '';
-      // Format YouTube watch?v=ID ou youtu.be
       const ytWatchMatch = rawUrl.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
       if (ytWatchMatch && ytWatchMatch[1]) {
         rawUrl = `https://www.youtube-nocookie.com/embed/${ytWatchMatch[1]}?rel=0&autoplay=1`;
@@ -748,7 +581,12 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
           rawUrl = `https://player.vimeo.com/video/${vimeoMatch[3]}?autoplay=1`;
         }
       }
-      this.videoPresentationSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl);
+      const safeUrl = this.sanitizeEmbedUrl(rawUrl);
+      if (!safeUrl) {
+        this.toast.error('Lien vidéo non autorisé.');
+        return;
+      }
+      this.videoPresentationSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(safeUrl);
     }
     this.videoModalOpen = true;
     this.cdr.markForCheck();
@@ -820,6 +658,9 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.showCredentialsModal) {
+      this.closeCredentialsModal();
+    }
     if (this.videoModalOpen) {
       this.closeVideoModal();
     }
@@ -855,9 +696,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private barresObserver?: IntersectionObserver;
-
-  // Transform 3D pour le widget Hero
-  heroWidgetTransform: string = 'perspective(1000px) rotateX(0deg) rotateY(0deg)';
 
   // Compteurs animés (Count-Up au scroll)
   laureatsDisplay: number = 0;
@@ -968,7 +806,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     this.updateSafeMapUrl();
     this.chargerDonneesLanding();
     this.startSliderLoop();
-    this.startHeroSliderLoop();
 
     this.notifSub = this.notifications.messages().subscribe({
       next: (msg) => {
@@ -1006,12 +843,19 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  private sseErrorCount = 0;
+
   private ouvrirFluxPublic(): void {
     if (typeof EventSource === 'undefined' || typeof window === 'undefined') return;
     this.fermerFluxPublic();
+    this.sseErrorCount = 0;
     try {
       this.publicEvents = new EventSource(`${environment.apiUrl}/landing/public/events`);
+      this.publicEvents.onopen = () => {
+        this.sseErrorCount = 0;
+      };
       this.publicEvents.onmessage = (event) => {
+        this.sseErrorCount = 0;
         try {
           const payload = JSON.parse(event.data);
           if (payload?.type === 'LANDING_UPDATE' || payload?.type === 'FORMATION_UPDATE') {
@@ -1025,7 +869,11 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       };
       this.publicEvents.onerror = () => {
-        /* EventSource se reconnecte tout seul */
+        this.sseErrorCount += 1;
+        // Stopper la reconnexion infinie si le backend est hors ligne
+        if (this.sseErrorCount >= 2) {
+          this.fermerFluxPublic();
+        }
       };
     } catch {
       this.publicEvents = null;
@@ -1129,34 +977,36 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
           this.startSliderLoop();
         }
 
-        if (data.temoignages && data.temoignages.length > 0) {
-          this.temoignagesList = data.temoignages.map((t: any) => ({
-            id: t.id,
-            nomPrenom: t.nomPrenom || t.nom || 'Diplômé Vitalis',
-            nom: t.nom || t.nomPrenom || 'Diplômé Vitalis',
-            initiales: t.initiales || '',
-            role: t.role || t.fonction || 'Lauréat certifié',
-            fonction: t.fonction || t.role || 'Lauréat certifié',
-            entreprise: t.entreprise || 'Entreprise Partenaire',
-            promotion: t.promotion || '',
-            texte: t.texte || t.citation || '',
-            citation: t.citation || t.texte || '',
-            note: t.note || 5,
-            photo: t.photoUrl || t.photo || 'assets/temoignages/grace-mutombo.jpg',
-            photoUrl: t.photoUrl || t.photo || 'assets/temoignages/grace-mutombo.jpg',
-            couleur: t.couleur || '#1C75BC',
-            ordre: t.ordre || 1,
-            actif: t.actif !== false,
-          }));
+        if (data.temoignages && Array.isArray(data.temoignages)) {
+          this.temoignagesList = data.temoignages
+            .filter((t: any) => t.actif !== false)
+            .map((t: any) => ({
+              id: t.id,
+              nomPrenom: t.nomPrenom || t.nom || 'Lauréat Vitalis',
+              nom: t.nom || t.nomPrenom || 'Lauréat Vitalis',
+              initiales: t.initiales || '',
+              role: t.role || t.fonction || 'Lauréat certifié',
+              fonction: t.fonction || t.role || 'Lauréat certifié',
+              entreprise: t.entreprise || '',
+              promotion: t.promotion || '',
+              texte: t.texte || t.citation || '',
+              citation: t.citation || t.texte || '',
+              note: t.note || 0,
+              photo: t.photoUrl || t.photo || '',
+              photoUrl: t.photoUrl || t.photo || '',
+              couleur: t.couleur || '#1C75BC',
+              ordre: t.ordre || 1,
+              actif: true,
+            }));
         }
 
-        if (data.formateurs && data.formateurs.length > 0) {
+        if (data.formateurs && Array.isArray(data.formateurs)) {
           this.formateursList = data.formateurs.map((f: any) => ({
             nom: f.nom,
             titre: f.titre,
             specialite: f.specialite,
             experience: f.experience,
-            photo: f.photoUrl || f.photo || 'assets/formateurs/formateur-1.jpg',
+            photo: f.photoUrl || f.photo || '',
             linkedin: f.linkedin || undefined,
           }));
         }
@@ -1213,7 +1063,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
               modulesCount: f.modulesCount || 4,
               badgeClass: badge,
               debouches: debouches,
-              prochaineSession: f.badgeTexte || (f.aLaUne ? '⭐ Formation Vedette' : 'Session ouverte'),
+              prochaineSession: f.badgeTexte || (f.aLaUne ? 'Formation à la une' : 'Session ouverte'),
               prerequis: f.prerequis || f.niveauNom || 'Niveau secondaire ou test de positionnement',
               aLaUne: Boolean(f.aLaUne),
               badgeTexte: f.badgeTexte || 'Session ouverte',
@@ -1226,13 +1076,14 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
 
         this.isLoadingLanding = false;
+        this.landingLoadError = false;
         this.filtrerFormations();
         this.cdr.markForCheck();
       },
-      error: (err) => {
+      error: () => {
         if (settingsOnly) return;
-        console.warn('Fallback aux données statiques pour la landing page', err);
         this.isLoadingLanding = false;
+        this.landingLoadError = true;
         this.filtrerFormations();
         this.cdr.markForCheck();
       },
@@ -1260,7 +1111,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
       this.pollingTimer = null;
     }
     this.stopSliderLoop();
-    this.stopHeroSliderLoop();
     if (this.campusMobileQuery && this.campusMobileListener) {
       if (this.campusMobileQuery.removeEventListener) {
         this.campusMobileQuery.removeEventListener('change', this.campusMobileListener);
@@ -1297,28 +1147,11 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     document.querySelectorAll('.barre').forEach(el => this.barresObserver!.observe(el));
   }
 
-  /** Rating visuel pour les cartes formation (basé sur la durée & popularité) */
-  getFormationRating(formation: FormationDisplayItem): number {
-    return formation.aLaUne ? 4.9 : 4.7;
-  }
-
-  /** Libellé de demande pour les cartes formation */
-  getFormationDemande(formation: FormationDisplayItem): string {
-    if (formation.aLaUne) return '🔥 Très demandée';
-    return '';
-  }
-
-  /** Gestion des images de formation cassées : masquer l'img et afficher le placeholder */
+  /** Gestion des images de formation cassées : masquer simplement l'image */
   onFormationImageError(event: Event): void {
     const img = event.target as HTMLImageElement;
     if (img) {
       img.style.display = 'none';
-      // Afficher le conteneur parent comme bannière de remplacement
-      const container = img.parentElement;
-      if (container) {
-        container.style.background = 'linear-gradient(135deg, #1C75BC22 0%, #1C75BC44 100%)';
-        container.innerHTML = `<div style="text-align:center;padding:1rem"><div style="font-size:2.5rem;opacity:.6">📚</div><p style="font-size:0.7rem;font-weight:600;opacity:.7;color:#1C75BC">Formation</p></div>`;
-      }
     }
   }
 
@@ -1389,26 +1222,10 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     requestAnimationFrame(animate);
   }
 
-  onMouseMoveHeroWidget(e: MouseEvent): void {
-    const target = e.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const x = e.clientX - rect.left - rect.width / 2;
-    const y = e.clientY - rect.top - rect.height / 2;
-    const rotateX = -(y / (rect.height / 2)) * 6;
-    const rotateY = (x / (rect.width / 2)) * 6;
-
-    this.heroWidgetTransform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) scale(1.02)`;
-  }
-
-  onMouseLeaveHeroWidget(): void {
-    this.heroWidgetTransform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)';
-  }
-
   showCredentialsModal: boolean = false;
   copiedAgrement: boolean = false;
-  activeHeroTab: 'photo' | 'certificat' = 'photo';
 
-  formatImageUrl(url: string | null | undefined, fallback: string = 'assets/campus/lab-informatique.jpg'): string {
+  formatImageUrl(url: string | null | undefined, fallback: string = ''): string {
     if (!url || url.trim() === '') return fallback;
     if (url.startsWith('/uploads/')) {
       const backendBase = environment.apiUrl.replace(/\/api\/?$/, '');
@@ -1452,14 +1269,6 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   setActiveStep(step: number): void {
     this.activeStep = step;
-  }
-
-  toggleMobileMenu(): void {
-    this.mobileMenuOpen = !this.mobileMenuOpen;
-  }
-
-  closeMobileMenu(): void {
-    this.mobileMenuOpen = false;
   }
 
   filtrerCategorie(cat: string): void {
@@ -1539,6 +1348,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
     this.scrollProgress = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
     this.showScrollTop = scrollTop > 350;
+    this.showFloatingCta = scrollTop > 520;
     this.isScrolled = scrollTop > 20;
     this.cdr.markForCheck();
   }
@@ -1577,9 +1387,19 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
         this.toast.success('Votre demande d\'information a été transmise avec succès au secrétariat de Vitalis Center.');
         this.contactForm = { nom: '', telephone: '', filiere: '', message: '', email: '', honeypot: '' };
       },
-      error: () => {
+      error: (err) => {
         this.submittingContact = false;
-        this.toast.error('Erreur lors de l\'envoi de votre demande.');
+        const apiMsg = err?.error?.message;
+        const msg = Array.isArray(apiMsg)
+          ? apiMsg.join(' ')
+          : typeof apiMsg === 'string' && apiMsg.trim()
+            ? apiMsg
+            : err?.status === 429
+              ? 'Trop de demandes envoyées. Veuillez patienter quelques minutes.'
+              : err?.status === 0
+                ? 'Serveur inaccessible. Vérifiez votre connexion ou écrivez à contact@vitaliseup.org.'
+                : 'Impossible d’envoyer votre demande. Vérifiez les champs saisis et réessayez.';
+        this.toast.error(msg);
       },
     });
   }
@@ -1599,7 +1419,13 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
         raw = iframeMatch[1];
       }
     }
-    this.safeMapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(raw);
+    const safe = this.sanitizeEmbedUrl(raw);
+    if (safe) {
+      this.safeMapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(safe);
+    } else {
+      const fallback = `https://maps.google.com/maps?q=${encodeURIComponent('Kinshasa, République Démocratique du Congo')}&t=&z=13&ie=UTF8&iwloc=&output=embed`;
+      this.safeMapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(fallback);
+    }
   }
 
   getMapEmbedSafeUrl(): SafeResourceUrl {

@@ -199,7 +199,7 @@ export class CertificationService {
         },
       },
       include: {
-        utilisateur: { select: { nom: true, prenom: true, email: true } },
+        utilisateur: { select: { nom: true, prenom: true } },
         formation: { select: { titre: true, etablissement: { select: { nom: true } } } },
       },
     });

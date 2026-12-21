@@ -97,6 +97,22 @@ export class StorageService {
     if (mimeType === 'video/mp4' || mimeType === 'video/quicktime') {
       return buffer.length >= 8 && buffer.slice(4, 8).toString() === 'ftyp';
     }
+    // WebM: EBML header 0x1A 0x45 0xDF 0xA3
+    if (mimeType === 'video/webm') {
+      return buffer.length >= 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+    }
+    // OGG: OggS
+    if (mimeType === 'video/ogg') {
+      return buffer.length >= 4 && buffer.slice(0, 4).toString() === 'OggS';
+    }
+    // SVG: refuser tout contenu actif (<script, on*=, javascript:, foreignObject)
+    if (mimeType === 'image/svg+xml') {
+      const text = buffer.toString('utf8').toLowerCase();
+      if (!text.includes('<svg') || /<script|foreignobject|\bon\w+\s*=|javascript:/i.test(text)) {
+        return false;
+      }
+      return true;
+    }
     // DOCX (ZIP archive): PK\x03\x04
     if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
       return buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b;

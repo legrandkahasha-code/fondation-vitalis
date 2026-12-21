@@ -8,6 +8,7 @@
 @import 'tailwindcss';
 
 @theme {
+  --breakpoint-xs: 26.25rem;
   /* Couleurs institutionnelles principales */
   --color-bleu: #1C75BC;
   --color-bleu-fonce: #124F80;
@@ -176,7 +177,6 @@ body {
     font-family: var(--font-display, 'Playfair Display', Georgia, serif);
     font-size: clamp(1.75rem, 3.2vw + 1rem, 2.75rem);
     font-weight: 700;
-    color: var(--texte);
     margin: 0;
     line-height: 1.15;
     letter-spacing: -0.025em;
@@ -186,7 +186,6 @@ body {
     font-family: var(--font-heading, 'Public Sans', sans-serif);
     font-size: clamp(1.25rem, 1.8vw + 0.5rem, 1.75rem);
     font-weight: 700;
-    color: var(--texte);
     margin: 0;
     line-height: 1.25;
     letter-spacing: -0.015em;
@@ -196,7 +195,6 @@ body {
     font-family: var(--font-heading, 'Public Sans', sans-serif);
     font-size: clamp(1.0625rem, 1.2vw + 0.4rem, 1.35rem);
     font-weight: 700;
-    color: var(--texte);
     margin: 0;
     line-height: 1.30;
     letter-spacing: -0.01em;
@@ -206,7 +204,6 @@ body {
     font-family: var(--font-heading, 'Public Sans', sans-serif);
     font-size: clamp(0.9375rem, 0.6vw + 0.5rem, 1.125rem);
     font-weight: 600;
-    color: var(--texte);
     margin: 0;
     line-height: 1.35;
   }
@@ -215,7 +212,6 @@ body {
     font-family: var(--font-heading, 'Public Sans', sans-serif);
     font-size: 0.9375rem;
     font-weight: 600;
-    color: var(--texte);
     margin: 0;
     line-height: 1.4;
   }
@@ -297,14 +293,15 @@ td,
 /* ====================================
  * Barre d'accent signature — Animée à l'entrée
  * ==================================== */
+/* Barre .barre : visible par défaut hors observer, animée sur la landing */
 .barre {
   width: 56px;
-  height: 5px;
+  height: 4px;
   background: var(--or);
   margin-top: 14px;
-  border-radius: 0;
+  border-radius: 2px;
   transform-origin: left center;
-  transform: scaleX(0);
+  transform: scaleX(1);
   transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -688,8 +685,8 @@ td,
   padding: 10px 24px;
   background: var(--blanc);
   border: 1px solid var(--gris-bordure);
-  border-radius: 2px;
-  opacity: 0.65;
+  border-radius: 4px;
+  opacity: 0.95;
   transition: opacity 0.2s ease, border-color 0.2s ease;
   flex-shrink: 0;
 }
@@ -1005,14 +1002,14 @@ td,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: linear-gradient(135deg, #ED1C24 0%, #C8902A 100%);
+  background: #9A3D00;
   color: #fff;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 700;
   padding: 2px 8px;
-  border-radius: 2px;
+  border-radius: 4px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
 /* =========================================================

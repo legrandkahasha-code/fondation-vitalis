@@ -27,7 +27,11 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGIN
-        value: "https://vitalis-center.onrender.com,https://www.vitalis-center.onrender.com"
+        value: "https://vitaliseup.org,https://www.vitaliseup.org,https://vitalis-center.onrender.com,https://www.vitalis-center.onrender.com"
+      - key: PUBLIC_APP_URL
+        value: "https://vitaliseup.org"
+      - key: FRONTEND_URL
+        value: "https://vitaliseup.org"
       - key: SWAGGER_ENABLED
         value: "false"
       - key: STORAGE_MODE

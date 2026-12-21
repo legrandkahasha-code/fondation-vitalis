@@ -57,7 +57,7 @@ The following modules have been verified as following the secure pattern:
 ## Post-Audit Hardening & Compliance (100% Resolved)
 
 - [x] **Zero Hardcoded Secrets**: `docker-compose.yml` uses strictly environment variable interpolation. Provided `.env.docker.example` template with security guidelines.
-- [x] **Strict JWT Strategy**: Removed URL query parameter extraction (`fromUrlQueryParameter('token')`). Throws fatal error on startup if `JWT_SECRET` is unset or empty.
+- [x] **Strict JWT Strategy**: Removed URL query parameter extraction (`?token=`) completely; SSE uses single-use short-lived opaque tickets (`POST /api/notifications/sse-ticket`). Throws fatal error on startup if `JWT_SECRET` is unset or empty.
 - [x] **Distributed Account Lockout (ANSSI)**: Lockout state persisted in PostgreSQL (`login_attempts` table via Prisma model) to resist restarts, scale-outs and clustering.
 - [x] **Strict Content-Security-Policy (CSP)**: Removed `'unsafe-inline'` from scriptSrc in Helmet. Scoped CSP isolation for Swagger documentation.
 - [x] **Frontend Reverse Proxy Hardening**: Nginx configured with `Strict-Transport-Security` (31536000s, preload), `X-Frame-Options: DENY`, `Permissions-Policy`, strict CSP and HTTPS redirection.

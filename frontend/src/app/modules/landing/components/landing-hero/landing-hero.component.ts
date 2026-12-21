@@ -29,6 +29,7 @@ export class LandingHeroComponent implements OnInit, OnDestroy {
   @Input() settings: any = {};
   @Input() hasCampusSection?: boolean;
   @Input() isDownloadingBrochure: boolean = false;
+  @Input() showFloatingCta: boolean = false;
 
   get isCampusSectionVisible(): boolean {
     if (this.hasCampusSection !== undefined) {
@@ -43,9 +44,9 @@ export class LandingHeroComponent implements OnInit, OnDestroy {
       if (filtered.length > 0) return filtered;
     }
     return [
-      'Certificat officiel infalsifiable (QR Code)',
-      'Ateliers pratiques & Équipements réels',
-      'Immersion professionnelle active',
+      'Certificat vérifiable par QR Code et SHA-256',
+      'Ateliers pratiques & encadrement terrain',
+      'Approche par compétences (APC)',
     ];
   }
 

@@ -175,51 +175,59 @@ export class NotificationsService implements OnDestroy {
       });
   }
 
-  /** Crée et configure l'EventSource avec le token fourni. */
+  /** Crée et configure l'EventSource via un ticket SSE opaque à usage unique (sans JWT dans l'URL). */
   private _openEventSource(token: string): void {
-    const url = `${environment.apiUrl}/notifications/sse?token=${encodeURIComponent(token)}`;
-    this.es = new EventSource(url);
+    fetch(`${environment.apiUrl}/notifications/sse-ticket`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(({ ticket }: { ticket: string }) => {
+        if (!ticket || this.es) return;
+        const url = `${environment.apiUrl}/notifications/sse?ticket=${encodeURIComponent(ticket)}`;
+        this.es = new EventSource(url);
 
-    // Planifier une reconnexion propre avant l'expiration du token
-    this._scheduleTokenExpiryReconnect(token);
+        this._scheduleTokenExpiryReconnect(token);
 
-    this.es.onopen = () => {
-      this.reconnectAttempts = 0;
-      if (this.reconnectTimer) {
-        clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = null;
-      }
-    };
-
-    this.es.onmessage = (e) => {
-      this.ngZone.run(() => {
-        try {
-          const payload = JSON.parse(e.data) as NotificationPayload;
-          // Filtre strict : Ne jamais propager les heartbeats/keepalives techniques vers l'interface utilisateur
-          if (!payload || payload.type === 'HEARTBEAT' || (payload as any).type === 'heartbeat') {
-            return;
+        this.es.onopen = () => {
+          this.reconnectAttempts = 0;
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
           }
-          this.subject.next(payload);
-        } catch {
-          // Ignorer les messages malformés
-        }
-      });
-    };
+        };
 
-    this.es.onerror = () => {
-      this.ngZone.run(() => {
-        this.close();
-        // Backoff exponentiel plafonné à 30s
-        this.reconnectAttempts = Math.min(10, this.reconnectAttempts + 1);
-        const delay = Math.min(30_000, 500 * Math.pow(2, this.reconnectAttempts));
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = setTimeout(() => {
-          try {
-            this.connect(); // connect() vérifiera si le token est expiré avant d'ouvrir
-          } catch {}
-        }, delay);
+        this.es.onmessage = (e) => {
+          this.ngZone.run(() => {
+            try {
+              const payload = JSON.parse(e.data) as NotificationPayload;
+              if (!payload || payload.type === 'HEARTBEAT' || (payload as any).type === 'heartbeat') {
+                return;
+              }
+              this.subject.next(payload);
+            } catch {
+              // Ignorer les messages malformés
+            }
+          });
+        };
+
+        this.es.onerror = () => {
+          this.ngZone.run(() => {
+            this.close();
+            this.reconnectAttempts = Math.min(10, this.reconnectAttempts + 1);
+            const delay = Math.min(30_000, 500 * Math.pow(2, this.reconnectAttempts));
+            if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = setTimeout(() => {
+              try {
+                this.connect();
+              } catch {}
+            }, delay);
+          });
+        };
+      })
+      .catch(() => {
+        // Échec réseau/auth silencieux : retenté au prochain cycle si nécessaire
       });
-    };
   }
 
   /**

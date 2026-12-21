@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin-etab
+Disallow: /apprenant
+Disallow: /dashboard
+Disallow: /formateur
+Disallow: /formations
+Disallow: /notes
+Disallow: /devoirs
+Disallow: /seances
+Disallow: /personnel
+
+Sitemap: https://vitaliseup.org/sitemap.xml

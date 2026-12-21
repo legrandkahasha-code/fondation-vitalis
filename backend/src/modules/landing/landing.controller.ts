@@ -44,13 +44,12 @@ import {
   ContactMessageDto,
 } from './dto/landing.dto';
 
-// Types MIME acceptés pour les médias d'actualités et assets vitrine
+// Types MIME acceptés pour les médias d'actualités et assets vitrine (SVG bloqué côté upload public)
 const ACTUALITE_MEDIA_MIME_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
-  'image/svg+xml',
   'video/mp4',
   'video/webm',
   'video/ogg',
@@ -112,8 +111,16 @@ export class LandingController {
   @Get('public/brochure-pdf')
   @Public()
   async downloadBrochurePdf(@Req() req: any, @Res() res: any) {
-    const origin = req.headers?.origin || req.headers?.referer || `${req.protocol}://${req.get('host')}`;
-    const pdfBuffer = await this.service.generateBrochurePdf(origin);
+    // Sécurité : ne jamais faire confiance aveuglément aux headers Origin/Referer/Host en production
+    const baseUrl =
+      process.env.PUBLIC_APP_URL ||
+      process.env.FRONTEND_URL ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://vitaliseup.org'
+        : req?.headers?.origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(req.headers.origin))
+          ? String(req.headers.origin)
+          : 'http://localhost:4200');
+    const pdfBuffer = await this.service.generateBrochurePdf(baseUrl);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Length', pdfBuffer.length);

@@ -1,46 +1,62 @@
-<section class="min-h-screen flex items-center justify-center bg-vc-bg">
-  <div class="w-full max-w-md px-4">
+<section class="min-h-screen flex flex-col items-center justify-center bg-[#F5F6F7] px-4 py-8">
+  <div class="w-full max-w-md">
+    <!-- Retour accueil -->
+    <div class="mb-6">
+      <a routerLink="/" class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#124F80] hover:text-[#1C75BC] transition-colors">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+        </svg>
+        <span>Retour à l’accueil</span>
+      </a>
+    </div>
+
     <!-- Logo officiel / En-tête -->
-    <div class="text-center mb-8 animate-fade-in">
-      <a routerLink="/" class="inline-block transition-transform hover:scale-105 duration-200" title="Retour au portail d'accueil Vitalis Center">
-        <div class="inline-flex items-center justify-center p-3.5 rounded-2xl bg-white shadow-sm border border-[#D7DBDE] mb-3.5">
+    <div class="text-center mb-7">
+      <a routerLink="/" class="inline-block" title="Retour au portail d'accueil Vitalis Center">
+        <div class="inline-flex items-center justify-center p-3 rounded-xl bg-white shadow-xs border border-[#D7DBDE] mb-3">
           <img
             src="assets/logo-vitalis.png"
             alt="Logo officiel Vitalis Center EUP"
-            class="h-16 sm:h-20 w-auto object-contain"
+            width="72"
+            height="68"
+            class="h-16 w-auto object-contain"
           />
         </div>
       </a>
       <div class="flex items-center justify-center gap-2">
-        <h1 class="text-2xl sm:text-3xl font-bold text-[#124F80] font-heading tracking-tight">
+        <h1 class="text-2xl sm:text-3xl font-bold text-[#124F80] font-display tracking-tight">
           Vitalis Center
         </h1>
-        <span class="px-1.5 py-0.5 bg-[#FDECDD] text-[#F0791E] font-extrabold text-[10px] rounded tracking-wide border border-[#F0791E]/30">
+        <span class="px-2 py-0.5 bg-[#FDECDD] text-[#9A3D00] font-bold text-xs rounded tracking-wide border border-[#C8902A]/40">
           EUP
         </span>
       </div>
-      <p class="mt-1 text-[#4B5157] text-xs sm:text-sm font-medium">
+      <p class="mt-1 text-[#4B5157] text-sm font-medium">
         Plateforme E-Learning & Certification · RDC
       </p>
     </div>
 
-    <!-- Notification visible -->
-    <!-- Inline notification removed: using global ToastService/ToastComponent instead -->
-
     <!-- Carte de connexion -->
-    <div class="card animate-fade-in">
-      <h2 class="text-xl mb-6 text-vc-text text-center font-heading font-bold">
-        Connexion
+    <div class="card rounded-md shadow-xs">
+      <h2 class="text-xl mb-6 text-[#1B1D1F] text-center font-heading font-bold">
+        Connexion à votre espace
       </h2>
+
+      @if (selectedFormationId) {
+        <div class="mb-5 p-3 bg-[#E7F1FA] border border-[#1C75BC]/30 rounded text-xs text-[#124F80]">
+          Connectez-vous pour poursuivre votre demande sur la formation sélectionnée.
+        </div>
+      }
 
       <form (ngSubmit)="onSubmit()" #loginForm="ngForm">
         <div class="mb-4">
           <label class="form-label" for="email">Adresse e-mail</label>
           <input
             id="email"
-            class="form-input"
+            class="form-input rounded"
             type="email"
             name="email"
+            autocomplete="email"
             [(ngModel)]="email"
             required
             placeholder="votre@email.com"
@@ -49,35 +65,54 @@
 
         <div class="mb-6">
           <label class="form-label" for="password">Mot de passe</label>
-          <input
-            id="password"
-            class="form-input"
-            type="password"
-            name="password"
-            [(ngModel)]="password"
-            required
-            placeholder="••••••••"
-          />
+          <div class="relative">
+            <input
+              id="password"
+              class="form-input rounded pr-20"
+              [type]="showPassword ? 'text' : 'password'"
+              name="password"
+              autocomplete="current-password"
+              [(ngModel)]="password"
+              required
+              placeholder="Votre mot de passe"
+            />
+            <button
+              type="button"
+              (click)="showPassword = !showPassword"
+              class="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1.5 text-xs font-semibold text-[#124F80] hover:text-[#1C75BC] cursor-pointer"
+              [attr.aria-label]="showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+            >
+              {{ showPassword ? 'Masquer' : 'Afficher' }}
+            </button>
+          </div>
         </div>
 
         <button
           type="submit"
-          class="btn btn-primary w-full h-12 text-base font-semibold"
+          class="btn btn-primary w-full h-12 rounded text-sm font-semibold"
           [disabled]="loading || loginForm.invalid">
-          <span *ngIf="loading">Connexion en cours...</span>
-          <span *ngIf="!loading">Se connecter</span>
+          <span>{{ loading ? 'Connexion en cours...' : 'Se connecter' }}</span>
         </button>
       </form>
-      <div class="mt-5 p-3.5 bg-[#E7F1FA] border-l-4 border-[#1C75BC] rounded-r-xs text-xs text-[#124F80] leading-relaxed">
-        <strong>💡 Nouvel apprenant ?</strong>
-        <p class="mt-1 text-[#4B5157]">
-          L'enrôlement et l'ouverture de compte sont assurés directement par votre établissement de formation agréé ou par l'Administration Centrale. Veuillez contacter votre secrétariat pour obtenir vos identifiants d'accès.
+
+      <div class="mt-5 p-3.5 bg-[#E7F1FA] border-l-4 border-[#1C75BC] rounded-r text-xs text-[#124F80] leading-relaxed">
+        <div class="font-bold flex items-center gap-1.5">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Nouvel apprenant ou mot de passe oublié ?</span>
+        </div>
+        <p class="mt-1 text-[#2E3338]">
+          L’ouverture de compte et la réinitialisation d’accès sont assurées par votre établissement agréé ou la Direction Centrale.
+          <a routerLink="/" fragment="contact" class="text-[#124F80] underline font-semibold">Contacter le secrétariat</a>.
         </p>
       </div>
     </div>
 
-    <p class="text-center mt-6 text-xs text-slate-500">
-      © {{ year }} Vitalis Center EUP — Tous droits réservés
+    <p class="text-center mt-6 text-xs text-[#4B5157]">
+      © {{ year }} Vitalis Center EUP ·
+      <a routerLink="/mentions-legales" class="hover:text-[#1C75BC] underline">Mentions légales</a> ·
+      <a routerLink="/confidentialite" class="hover:text-[#1C75BC] underline">Confidentialité</a>
     </p>
   </div>
 </section>
