@@ -199,27 +199,47 @@ export class StorageService {
   }
 
   getLocalPath(relativeUrl: string): string | null {
-    if (!relativeUrl.startsWith('/uploads/')) return null;
+    if (!relativeUrl || !relativeUrl.startsWith('/uploads/')) return null;
     const cleanSubpath = relativeUrl.replace(/^\/uploads\//, '');
 
-    // Vérifie d'abord dans this.localDir
-    const primaryPath = path.join(this.localDir, cleanSubpath);
-    if (fs.existsSync(primaryPath)) return primaryPath;
+    const candidates = [
+      path.resolve(this.localDir),
+      path.resolve(process.cwd(), 'backend', 'uploads'),
+      path.resolve(process.cwd(), 'uploads'),
+    ];
 
-    // Vérifie dans backend/uploads
-    const backendPath = path.join(process.cwd(), 'backend', 'uploads', cleanSubpath);
-    if (fs.existsSync(backendPath)) return backendPath;
+    for (const baseDir of candidates) {
+      const resolved = path.resolve(baseDir, cleanSubpath);
+      // Défense en profondeur contre le Path Traversal : le chemin résolu doit être strictement contenu dans baseDir
+      if (resolved.startsWith(baseDir) && fs.existsSync(resolved)) {
+        return resolved;
+      }
+    }
 
-    // Vérifie dans uploads à la racine
-    const rootPath = path.join(process.cwd(), 'uploads', cleanSubpath);
-    if (fs.existsSync(rootPath)) return rootPath;
-
-    return primaryPath;
+    const defaultResolved = path.resolve(this.localDir, cleanSubpath);
+    return defaultResolved.startsWith(path.resolve(this.localDir)) ? defaultResolved : null;
   }
 
   resolveUrl(fileUrl: string): string {
     if (!fileUrl) return '';
     return fileUrl;
+  }
+
+  /**
+   * Vérifie si une URL est une URL Supabase CDN valide pour un dossier donné (hero, campus, etc.)
+   */
+  isSupabaseCdnUrl(url: string, folder: string): boolean {
+    if (!url || !this.supabaseUrl) return false;
+    const prefix = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${folder}/`;
+    return url.startsWith(prefix);
+  }
+
+  /**
+   * Vérifie si une URL est un chemin local ou une URL Supabase CDN valide pour un préfixe donné.
+   */
+  isValidImageUrl(url: string, folder: 'hero' | 'campus'): boolean {
+    if (!url) return false;
+    return url.startsWith(`/uploads/${folder}/`) || this.isSupabaseCdnUrl(url, folder);
   }
 
   /**
@@ -277,6 +297,7 @@ export class StorageService {
       .webp({ quality: 80, effort: 4 })
       .toBuffer();
 
+    // 1. Sauvegarde locale de secours
     const campusDirs = [
       path.join(this.localDir, 'campus'),
       path.join(process.cwd(), 'uploads', 'campus'),
@@ -288,9 +309,55 @@ export class StorageService {
       fs.writeFileSync(path.join(d, mobileFilename), mobileBuffer);
     }
 
+    // 2. Upload vers Supabase CDN pour persistance en production
+    let desktopUrl = `/uploads/campus/${desktopFilename}`;
+    let mobileUrl = `/uploads/campus/${mobileFilename}`;
+
+    if (this.supabaseUrl && this.supabaseKey) {
+      try {
+        const desktopKey = `campus/${desktopFilename}`;
+        const mobileKey = `campus/${mobileFilename}`;
+
+        const [desktopResp, mobileResp] = await Promise.all([
+          fetch(`${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${desktopKey}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.supabaseKey}`,
+              apikey: this.supabaseKey,
+              'Content-Type': 'image/webp',
+              'x-upsert': 'true',
+            },
+            body: new Uint8Array(desktopBuffer) as any,
+          }),
+          fetch(`${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${mobileKey}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.supabaseKey}`,
+              apikey: this.supabaseKey,
+              'Content-Type': 'image/webp',
+              'x-upsert': 'true',
+            },
+            body: new Uint8Array(mobileBuffer) as any,
+          }),
+        ]);
+
+        if (desktopResp.ok && mobileResp.ok) {
+          desktopUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${desktopKey}`;
+          mobileUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${mobileKey}`;
+          this.logger.log(`Photos campus uploadées sur Supabase CDN: ${desktopUrl}`);
+        } else {
+          const errDesktop = !desktopResp.ok ? await desktopResp.text() : '';
+          const errMobile = !mobileResp.ok ? await mobileResp.text() : '';
+          this.logger.warn(`Échec upload campus Supabase: desktop=${desktopResp.status} ${errDesktop}, mobile=${mobileResp.status} ${errMobile}. Repli local.`);
+        }
+      } catch (err: any) {
+        this.logger.warn(`Erreur réseau Supabase campus: ${err?.message}. Repli local.`);
+      }
+    }
+
     return {
-      photoUrl: `/uploads/campus/${desktopFilename}`,
-      photoUrlMobile: `/uploads/campus/${mobileFilename}`,
+      photoUrl: desktopUrl,
+      photoUrlMobile: mobileUrl,
       desktopSize: desktopBuffer.length,
       mobileSize: mobileBuffer.length,
     };
@@ -350,6 +417,7 @@ export class StorageService {
       .webp({ quality: 80, effort: 4 })
       .toBuffer();
 
+    // 1. Sauvegarde locale de secours
     const heroDirs = [
       path.join(this.localDir, 'hero'),
       path.join(process.cwd(), 'uploads', 'hero'),
@@ -361,9 +429,55 @@ export class StorageService {
       fs.writeFileSync(path.join(d, mobileFilename), mobileBuffer);
     }
 
+    // 2. Upload vers Supabase CDN pour persistance en production
+    let desktopUrl = `/uploads/hero/${desktopFilename}`;
+    let mobileUrl = `/uploads/hero/${mobileFilename}`;
+
+    if (this.supabaseUrl && this.supabaseKey) {
+      try {
+        const desktopKey = `hero/${desktopFilename}`;
+        const mobileKey = `hero/${mobileFilename}`;
+
+        const [desktopResp, mobileResp] = await Promise.all([
+          fetch(`${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${desktopKey}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.supabaseKey}`,
+              apikey: this.supabaseKey,
+              'Content-Type': 'image/webp',
+              'x-upsert': 'true',
+            },
+            body: new Uint8Array(desktopBuffer) as any,
+          }),
+          fetch(`${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${mobileKey}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.supabaseKey}`,
+              apikey: this.supabaseKey,
+              'Content-Type': 'image/webp',
+              'x-upsert': 'true',
+            },
+            body: new Uint8Array(mobileBuffer) as any,
+          }),
+        ]);
+
+        if (desktopResp.ok && mobileResp.ok) {
+          desktopUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${desktopKey}`;
+          mobileUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${mobileKey}`;
+          this.logger.log(`Images hero uploadées sur Supabase CDN: ${desktopUrl}`);
+        } else {
+          const errDesktop = !desktopResp.ok ? await desktopResp.text() : '';
+          const errMobile = !mobileResp.ok ? await mobileResp.text() : '';
+          this.logger.warn(`Échec upload hero Supabase: desktop=${desktopResp.status} ${errDesktop}, mobile=${mobileResp.status} ${errMobile}. Repli local.`);
+        }
+      } catch (err: any) {
+        this.logger.warn(`Erreur réseau Supabase hero: ${err?.message}. Repli local.`);
+      }
+    }
+
     return {
-      heroImage: `/uploads/hero/${desktopFilename}`,
-      heroImageMobile: `/uploads/hero/${mobileFilename}`,
+      heroImage: desktopUrl,
+      heroImageMobile: mobileUrl,
       desktopSize: desktopBuffer.length,
       mobileSize: mobileBuffer.length,
     };
@@ -399,7 +513,17 @@ export class StorageService {
    * ne contient aucune évasion de répertoire (..), et existe physiquement sur le disque.
    */
   async validateUploadPath(url: string | null | undefined, prefix: '/uploads/campus/' | '/uploads/hero/'): Promise<boolean> {
-    if (!url || typeof url !== 'string' || !url.startsWith(prefix)) {
+    if (!url || typeof url !== 'string') {
+      return false;
+    }
+
+    // Les URLs Supabase CDN sont toujours considérées comme valides (fichier persisté sur le cloud)
+    const folder = prefix === '/uploads/hero/' ? 'hero' : 'campus';
+    if (this.isSupabaseCdnUrl(url, folder)) {
+      return true;
+    }
+
+    if (!url.startsWith(prefix)) {
       return false;
     }
     if (url.includes('..') || url.includes('\0')) {

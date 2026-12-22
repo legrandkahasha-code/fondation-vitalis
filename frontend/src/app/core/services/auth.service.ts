@@ -8,7 +8,7 @@ import { Utilisateur } from '../models';
 export interface AuthResponse {
   success: boolean;
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string; // Désormais transmis via cookie HttpOnly, absent du body JSON
   utilisateur: Utilisateur;
 }
 
@@ -79,8 +79,13 @@ export class AuthService {
     return this.getStoredItem('vitalis_token');
   }
 
+  /**
+   * Le refreshToken est désormais stocké dans un cookie HttpOnly (non lisible côté JS).
+   * Ce getter retourne un marqueur booléen basé sur la présence d'un accessToken actif,
+   * ce qui indique qu'un refresh cookie est probablement disponible côté serveur.
+   */
   get refreshTokenValue(): string | null {
-    return this.getStoredItem('vitalis_refresh');
+    return this.isAuthenticated ? '__httponly_cookie__' : null;
   }
 
   get isAdminCentre(): boolean {
@@ -112,7 +117,7 @@ export class AuthService {
         }
       }),
       catchError((err) => {
-        if (err?.status === 401 && !this.getStoredItem('vitalis_refresh')) {
+        if (err?.status === 401 && !this.isAuthenticated) {
           this.clearSession();
         }
         return of(this.currentUserSubject.value);
@@ -121,7 +126,11 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.apiUrl}/login`, { email, password }).pipe(
+    return this.http.post<AuthResponse>(
+      `${this.apiUrl}/login`,
+      { email, password },
+      { withCredentials: true }, // Nécessaire pour recevoir le cookie HttpOnly
+    ).pipe(
       tap((res) => this.storeSession(res)),
     );
   }
@@ -146,15 +155,14 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/enroler`, data);
   }
 
-  doRefreshToken(): Observable<{ accessToken: string; refreshToken: string }> {
-    const refresh = this.getStoredItem('vitalis_refresh');
-    return this.http.post<{ accessToken: string; refreshToken: string }>(
+  doRefreshToken(): Observable<{ accessToken: string }> {
+    return this.http.post<{ accessToken: string }>(
       `${this.apiUrl}/refresh`,
-      { refreshToken: refresh }
+      {},
+      { withCredentials: true },
     ).pipe(
       tap((res) => {
         this.setStoredItem('vitalis_token', res.accessToken);
-        this.setStoredItem('vitalis_refresh', res.refreshToken);
       }),
     );
   }
@@ -176,26 +184,22 @@ export class AuthService {
 
   private storeSession(res: AuthResponse): void {
     this.setStoredItem('vitalis_token', res.accessToken);
-    this.setStoredItem('vitalis_refresh', res.refreshToken);
+    // Le refreshToken est désormais dans un cookie HttpOnly — plus stocké en localStorage
     this.setStoredItem('vitalis_user', JSON.stringify(res.utilisateur));
     this.currentUserSubject.next(res.utilisateur);
     this.isReadySubject.next(true);
   }
 
   logout(): void {
-    const refresh = this.getStoredItem('vitalis_refresh');
-    if (refresh) {
-      this.http.post(`${this.apiUrl}/logout`, { refreshToken: refresh }).subscribe({
-        error: () => {}, // silencieux si hors ligne
-      });
-    }
+    this.http.post(`${this.apiUrl}/logout`, {}, { withCredentials: true }).subscribe({
+      error: () => {}, // silencieux si hors ligne
+    });
     this.clearSession();
     this.router.navigate(['/login']);
   }
 
   private clearSession(): void {
     this.removeStoredItem('vitalis_token');
-    this.removeStoredItem('vitalis_refresh');
     this.removeStoredItem('vitalis_user');
     this.currentUserSubject.next(null);
   }

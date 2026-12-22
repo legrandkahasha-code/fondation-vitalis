@@ -28,9 +28,16 @@ describe('LandingService', () => {
         statsTauxReussite: 94,
         statsFilieres: 15,
         statsTitresVerif: 100,
+        whatsappActif: false,
       }),
       create: jest.fn(),
-      update: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockImplementation((args: any) =>
+        Promise.resolve({
+          id: '123e4567-e89b-12d3-a456-426614174000',
+          heroCtaLien: '#formulaire-orientation',
+          ...args?.data,
+        }),
+      ),
     },
     landingPageSection: {
       findMany: jest.fn().mockResolvedValue([
@@ -229,6 +236,7 @@ describe('LandingService', () => {
       whatsappActif: true,
       contactWhatsapp: '+243843010337',
       whatsappMessage: 'Bonjour',
+      heroCtaLien: '#formulaire-orientation',
     });
     const widget = await service.getWhatsappWidget();
     expect(widget.actif).toBe(true);
@@ -254,12 +262,14 @@ describe('LandingService', () => {
         heroImage: '/uploads/hero/test.jpg',
         heroImageAlt: 'Ancien texte alternatif',
         heroImageDroitConfirme: true,
+        heroCtaLien: '#formulaire-orientation',
       });
 
       mockPrismaService.landingPageSettings.update.mockResolvedValue({
         id: '123e4567-e89b-12d3-a456-426614174000',
         heroImageAlt: '',
         heroImageDroitConfirme: false,
+        heroCtaLien: '#formulaire-orientation',
       });
 
       await service.updateSettings({ heroImageAlt: '' });
@@ -282,6 +292,7 @@ describe('LandingService', () => {
         heroImage: '/uploads/hero/test.jpg',
         heroImageAlt: '',
         heroImageDroitConfirme: false,
+        heroCtaLien: '#formulaire-orientation',
       });
 
       await expect(

@@ -646,17 +646,20 @@ export class LandingService {
 
     const defaultColors: { [key: string]: string } = {
       tech: '#1C75BC',
+      tic: '#1C75BC',
       gestion: '#F0791E',
       technique: '#276B44',
+      'technique-electronique': '#D97706',
       sante: '#0D9488',
-      btp: '#D97706',
+      btp: '#276B44',
+      arts: '#E11D48',
     };
 
     const formations = formationsDb.map((f: any) => {
       const ref = f.formationReferentiel;
       const catCode = f.categorie || 'tech';
       const catObj = catMap.get(catCode);
-      const catNom = catObj?.libelle || f.categorieNom || 'Formation Certifiante';
+      const catNom = catObj?.libelle || f.categorieNom || (catCode === 'tic' ? 'Technologies de l\'Information' : 'Formation Certifiante');
       const catCouleur = catObj?.couleur || defaultColors[catCode] || '#1C75BC';
 
       const modules = f.modules || ref?.modules || [];
@@ -670,6 +673,7 @@ export class LandingService {
         categorieNom: catNom,
         categorieCouleur: catCouleur,
         description: f.description || ref?.description || '',
+        objectifs: f.objectifs || ref?.objectifs || '',
         duree: dureeStr,
         modulesCount: modules.length > 0 ? modules.length : (f.modulesCount || 4),
         debouches: debouchesStr,
@@ -683,26 +687,47 @@ export class LandingService {
       };
     });
 
-    const qrUrl = origin
-      ? `${origin.replace(/\/$/, '')}/#formulaire-orientation`
-      : 'https://vitaliseup.org/#formulaire-orientation';
+    // Pôles dynamiques issus des catégories réelles en base
+    const poles = categories.length > 0
+      ? categories.slice(0, 3).map((c: any) => ({
+          code: (c.code || 'POLE').toUpperCase().slice(0, 6),
+          couleur: c.couleur || defaultColors[c.code] || '#124F80',
+          titre: `Pôle ${c.libelle}`,
+          desc: c.description || 'Programmes pratiques animés par des experts sous agrément ministériel.',
+        }))
+      : [
+          { code: 'TECH', couleur: '#124F80', titre: 'Pôle Technologies & Numérique', desc: 'Développement Web & Mobile, Réseaux Informatiques, Cybersécurité, Intelligence Artificielle & Cloud.' },
+          { code: 'GEST', couleur: '#C8902A', titre: 'Pôle Gestion, Comptabilité & Management', desc: 'Comptabilité OHADA, Gestion Financière, Secrétariat de Direction, Ressources Humaines & Bureautique.' },
+          { code: 'BTP', couleur: '#276B44', titre: 'Pôle Énergie, Électrotechnique & Métiers Urbains', desc: 'Énergie Solaire Photovoltaïque, Électricité Bâtiment & Industrielle, Coupe & Confection Professionnelle.' },
+        ];
+
+    // Détermination de l'URL publique de référence
+    const publicSiteUrl = origin && !origin.includes('localhost') && !origin.includes('127.0.0.1') && !origin.includes('api.vitaliseup.org')
+      ? origin.replace(/\/$/, '')
+      : 'https://vitaliseup.org';
+
+    const qrUrl = `${publicSiteUrl}/#formulaire-orientation`;
 
     return this.pdfService.generateBrochureCataloguePdf({
       anneeSession: '2026',
       agrementNumero: settings?.heroNumeroAgrement || 'N° CFP 00095/MIN-FP/DG-FP/KMG/JPU/2026',
       topbarTexte: settings?.topbarTexte,
-      contactAdresse: settings?.contactAdresse,
-      contactEmail: settings?.contactEmail,
-      contactTelephone: settings?.contactTelephone,
-      contactWhatsapp: settings?.contactWhatsapp,
-      contactHoraires: settings?.contactHoraires,
+      contactAdresse: settings?.contactAdresse || 'Kinshasa / Gombe, Av. Kauka (Réf. Maïcha Park), RD Congo',
+      contactEmail: settings?.contactEmail || 'vitaliseup@vitaliseup.org',
+      contactTelephone: settings?.contactTelephone || '+243 843 010 337',
+      contactWhatsapp: settings?.contactWhatsapp || '+243843010337',
+      contactHoraires: settings?.contactHoraires || '07h30 – 16h30',
       qrOrientationUrl: qrUrl,
+      siteUrl: publicSiteUrl,
+      formationsSurMesureTitre: settings?.formationsSurMesureTitre,
+      formationsSurMesureDesc: settings?.formationsSurMesureDescription,
+      poles,
       formations,
       stats: {
-        laureats: settings?.statsLaureats || 1200,
-        tauxReussite: settings?.statsTauxReussite || 94,
-        filieres: settings?.statsFilieres || 15,
-        titresVerif: settings?.statsTitresVerif || 100,
+        laureats: settings?.statsLaureats ?? 200,
+        tauxReussite: settings?.statsTauxReussite ?? 100,
+        filieres: settings?.statsFilieres ?? 15,
+        titresVerif: settings?.statsTitresVerif ?? 100,
       },
     });
   }
@@ -735,15 +760,15 @@ export class LandingService {
     // Sécurité et traçabilité de l'image Hero
     if (cleanData.heroImage !== undefined) {
       if (cleanData.heroImage) {
-        if (!cleanData.heroImage.startsWith('/uploads/hero/')) {
-          throw new BadRequestException('L\'image Hero doit être téléversée localement sous /uploads/hero/.');
+        if (!this.storage.isValidImageUrl(cleanData.heroImage, 'hero')) {
+          throw new BadRequestException('L\'image Hero doit être téléversée via /uploads/hero/ ou le CDN Supabase.');
         }
         if (cleanData.heroImage.includes('..') || cleanData.heroImage.includes('\0')) {
           throw new BadRequestException('Chemin de fichier Hero non autorisé.');
         }
         const fileExists = await this.storage.validateUploadPath(cleanData.heroImage, '/uploads/hero/');
         if (!fileExists) {
-          throw new BadRequestException('Le fichier image Hero spécifié est introuvable sur le disque.');
+          throw new BadRequestException('Le fichier image Hero spécifié est introuvable.');
         }
       }
       if (cleanData.heroImage !== existing?.heroImage) {
@@ -1086,7 +1111,7 @@ export class LandingService {
       if (cleanData.photoUrl.includes('..') || cleanData.photoUrl.includes('\0')) {
         throw new BadRequestException('Chemin de photo invalide.');
       }
-      if (/^https?:\/\//i.test(cleanData.photoUrl)) {
+      if (/^https?:\/\//i.test(cleanData.photoUrl) && !this.storage.isSupabaseCdnUrl(cleanData.photoUrl, 'campus')) {
         throw new BadRequestException('Les URLs de photos externes sont interdites.');
       }
     }
@@ -1106,16 +1131,16 @@ export class LandingService {
     }
 
     if (cleanData.statut === 'PUBLIE') {
-      if (!cleanData.photoUrl || !cleanData.photoUrl.startsWith('/uploads/campus/')) {
-        throw new BadRequestException('La publication requiert une photo téléversée localement sous /uploads/campus/.');
+      if (!cleanData.photoUrl || !this.storage.isValidImageUrl(cleanData.photoUrl, 'campus')) {
+        throw new BadRequestException('La publication requiert une photo téléversée via /uploads/campus/ ou le CDN Supabase.');
       }
-      if (!cleanData.photoUrlMobile || !cleanData.photoUrlMobile.startsWith('/uploads/campus/')) {
+      if (!cleanData.photoUrlMobile || !this.storage.isValidImageUrl(cleanData.photoUrlMobile, 'campus')) {
         throw new BadRequestException('La version mobile de la photo est obligatoire pour la publication.');
       }
       const photoOk = await this.storage.validateUploadPath(cleanData.photoUrl, '/uploads/campus/');
       const photoMobileOk = await this.storage.validateUploadPath(cleanData.photoUrlMobile, '/uploads/campus/');
       if (!photoOk || !photoMobileOk) {
-        throw new BadRequestException('Le fichier de photo spécifié est introuvable sur le disque.');
+        throw new BadRequestException('Le fichier de photo spécifié est introuvable.');
       }
       if (!cleanData.photoAlt || typeof cleanData.photoAlt !== 'string' || cleanData.photoAlt.trim() === '' || cleanData.photoAlt.startsWith('[MIGRATION]')) {
         throw new BadRequestException('La publication requiert un texte alternatif (photoAlt) descriptif et non temporaire.');
@@ -1144,7 +1169,7 @@ export class LandingService {
       if (cleanData.photoUrl.includes('..') || cleanData.photoUrl.includes('\0')) {
         throw new BadRequestException('Chemin de photo invalide.');
       }
-      if (/^https?:\/\//i.test(cleanData.photoUrl)) {
+      if (/^https?:\/\//i.test(cleanData.photoUrl) && !this.storage.isSupabaseCdnUrl(cleanData.photoUrl, 'campus')) {
         throw new BadRequestException('Les URLs de photos externes sont interdites.');
       }
     }
@@ -1176,16 +1201,16 @@ export class LandingService {
     const targetState = { ...campus, ...cleanData };
 
     if (targetState.statut === 'PUBLIE') {
-      if (!targetState.photoUrl || !targetState.photoUrl.startsWith('/uploads/campus/')) {
-        throw new BadRequestException('La publication requiert une photo téléversée localement sous /uploads/campus/.');
+      if (!targetState.photoUrl || !this.storage.isValidImageUrl(targetState.photoUrl, 'campus')) {
+        throw new BadRequestException('La publication requiert une photo téléversée via /uploads/campus/ ou le CDN Supabase.');
       }
-      if (!targetState.photoUrlMobile || !targetState.photoUrlMobile.startsWith('/uploads/campus/')) {
+      if (!targetState.photoUrlMobile || !this.storage.isValidImageUrl(targetState.photoUrlMobile, 'campus')) {
         throw new BadRequestException('La version mobile de la photo est obligatoire pour la publication.');
       }
       const photoOk = await this.storage.validateUploadPath(targetState.photoUrl, '/uploads/campus/');
       const photoMobileOk = await this.storage.validateUploadPath(targetState.photoUrlMobile, '/uploads/campus/');
       if (!photoOk || !photoMobileOk) {
-        throw new BadRequestException('Le fichier de photo spécifié est introuvable sur le disque.');
+        throw new BadRequestException('Le fichier de photo spécifié est introuvable.');
       }
       if (!targetState.photoAlt || typeof targetState.photoAlt !== 'string' || targetState.photoAlt.trim() === '' || targetState.photoAlt.startsWith('[MIGRATION]')) {
         throw new BadRequestException('La publication requiert un texte alternatif (photoAlt) descriptif et non temporaire.');

@@ -16,9 +16,7 @@ export const errorInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, n
       const isLoginOrRegister = req.url.includes('/login') || req.url.includes('/register') || req.url.includes('/refresh');
 
       if (err.status === 401 && !isLoginOrRegister && !req.url.includes('/landing/public')) {
-        const refreshToken = auth.refreshTokenValue;
-
-        if (!refreshToken) {
+        if (!auth.isAuthenticated) {
           auth.logout();
           router.navigate(['/login']);
           return throwError(() => err);
