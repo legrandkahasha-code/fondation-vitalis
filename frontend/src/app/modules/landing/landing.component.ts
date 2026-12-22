@@ -483,12 +483,35 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  private lastFocusedBeforeModal: HTMLElement | null = null;
+
+  private captureAndFocusModal(): void {
+    if (typeof document === 'undefined') return;
+    this.lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setTimeout(() => {
+      const dialog = document.querySelector('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+      const focusable = dialog?.querySelector<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      (focusable || dialog)?.focus?.();
+    }, 0);
+  }
+
+  private restoreModalFocus(): void {
+    if (this.lastFocusedBeforeModal) {
+      this.lastFocusedBeforeModal.focus?.();
+      this.lastFocusedBeforeModal = null;
+    }
+  }
+
   openArticleModal(item: LandingPageActualite): void {
     this.selectedArticle = item;
+    this.captureAndFocusModal();
   }
 
   closeArticleModal(): void {
     this.selectedArticle = null;
+    this.restoreModalFocus();
   }
 
 
@@ -607,6 +630,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.videoModalOpen = true;
     this.cdr.markForCheck();
+    this.captureAndFocusModal();
   }
 
   closeVideoModal(): void {
@@ -615,6 +639,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     this.videoPresentationLocalUrl = '';
     this.videoPresentationIsLocal = false;
     this.cdr.markForCheck();
+    this.restoreModalFocus();
   }
 
   // --- NEWSLETTER / ALERTES ADMISSION (POINT 3.8 AUDIT) ---
@@ -683,6 +708,27 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     if (this.selectedArticle) {
       this.closeArticleModal();
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onModalFocusTrap(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    if (!this.showCredentialsModal && !this.videoModalOpen && !this.selectedArticle) return;
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+    if (!dialog) return;
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
@@ -1267,10 +1313,12 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
 
   openCredentialsModal(): void {
     this.showCredentialsModal = true;
+    this.captureAndFocusModal();
   }
 
   closeCredentialsModal(): void {
     this.showCredentialsModal = false;
+    this.restoreModalFocus();
   }
 
   copyAgrement(): void {
