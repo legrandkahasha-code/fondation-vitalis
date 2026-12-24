@@ -31,8 +31,7 @@ export class App implements OnInit {
       // Ignorer si sessionStorage indisponible
     }
 
-    // Attendre que l'AuthService soit prêt (loadMe() terminé) avant d'ouvrir le SSE.
-    // Cela garantit que le token en localStorage est frais et valide au moment de connect().
+    // Attendre la fin du refresh (cookie HttpOnly) avant d'ouvrir le SSE.
     this.auth.isReady$.pipe(
       filter((ready) => ready),
       take(1),

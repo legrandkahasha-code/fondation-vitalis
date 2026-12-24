@@ -104,7 +104,7 @@ export class NotificationsService implements OnDestroy {
   connect(): void {
     if (this.es) return; // Déjà connecté
 
-    const token = localStorage.getItem('vitalis_token');
+    const token = this.getAuth()?.token;
     if (!token) return; // Pas authentifié
 
     if (isTokenExpired(token)) {
@@ -116,63 +116,31 @@ export class NotificationsService implements OnDestroy {
     this._openEventSource(token);
   }
 
-  /** Rafraîchit le token via le refresh token, puis ouvre l'EventSource. */
+  /** Rafraîchit le token via le cookie HttpOnly, puis ouvre l'EventSource. */
   private _refreshThenConnect(): void {
     if (this.isRefreshing) return;
-
-    const refreshToken = localStorage.getItem('vitalis_refresh');
-    if (!refreshToken) {
-      const token = localStorage.getItem('vitalis_token');
-      // Ne purger que si le jeton d'accès est réellement expiré
-      if (!token || isTokenExpired(token, 0)) {
-        localStorage.removeItem('vitalis_token');
-        localStorage.removeItem('vitalis_user');
-      }
-      return;
-    }
+    const auth = this.getAuth();
+    if (!auth) return;
 
     this.isRefreshing = true;
-
-    const apiBase = environment.apiUrl.replace(/\/api$/, '');
-    fetch(`${environment.apiUrl}/utilisateurs/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-      .then(async (res) => {
-        if (res.ok) {
-          return res.json();
-        }
-        return Promise.reject({ status: res.status });
-      })
-      .then((data: { accessToken: string; refreshToken: string }) => {
+    auth.doRefreshToken().subscribe({
+      next: (data) => {
         this.isRefreshing = false;
-        localStorage.setItem('vitalis_token', data.accessToken);
-        localStorage.setItem('vitalis_refresh', data.refreshToken);
-        this._openEventSource(data.accessToken);
-      })
-      .catch((err) => {
+        if (data?.accessToken) {
+          this._openEventSource(data.accessToken);
+        }
+      },
+      error: (err) => {
         this.isRefreshing = false;
         const status = err?.status;
-        const currentToken = localStorage.getItem('vitalis_token');
-        const tokenIsExpired = !currentToken || isTokenExpired(currentToken, 0);
-
-        // Purge STRICTEMENT sur refus 401 ou 403 et seulement si le jeton est expiré
-        if ((status === 401 || status === 403) && tokenIsExpired) {
-          console.warn('[NotificationsService] Refresh token refusé (401/403) et jeton expiré : déconnexion via AuthService.');
-          const auth = this.getAuth();
-          if (auth) {
-            auth.logout();
-          } else {
-            localStorage.removeItem('vitalis_token');
-            localStorage.removeItem('vitalis_refresh');
-            localStorage.removeItem('vitalis_user');
-          }
+        if (status === 401 || status === 403) {
+          console.warn('[NotificationsService] Refresh token refusé (401/403) : déconnexion via AuthService.');
+          auth.logout();
         } else {
-          // Erreur réseau, serveur injoignable ou 5xx : pas de purge de session
           console.warn('[NotificationsService] Échec temporaire de rafraîchissement (réseau ou serveur), session conservée :', err);
         }
-      });
+      },
+    });
   }
 
   /** Crée et configure l'EventSource via un ticket SSE opaque à usage unique (sans JWT dans l'URL). */

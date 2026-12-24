@@ -7,7 +7,10 @@ import { Certificat } from '../models';
 export interface VerificationResult {
   success: boolean;
   valide: boolean;
-  certificat: Certificat;
+  certificat: {
+    numeroSerie: string;
+    dateEmission: string | null;
+  };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -41,8 +44,10 @@ export class CertificationService {
     );
   }
 
-  getPdfUrl(numeroSerie: string): Observable<{ url: string; numeroSerie: string }> {
-    return this.http.get<{ url: string; numeroSerie: string }>(`${this.url}/download/${numeroSerie}`);
+  getPdfUrl(numeroSerie: string): Observable<Blob> {
+    return this.http.get(`${this.url}/download/${encodeURIComponent(numeroSerie)}`, {
+      responseType: 'blob',
+    });
   }
 }
 

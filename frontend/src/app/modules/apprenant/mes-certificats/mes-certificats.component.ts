@@ -810,11 +810,7 @@ export class MesCertificatsComponent implements OnInit, OnDestroy {
     }
   }
 
-  /**
-   * Téléchargement PDF robuste :
-   * 1. Tentative de stream Blob via l'API sécurisée
-   * 2. Fallback automatique et transparent vers urlPdfS3 si besoin
-   */
+  /** Télécharge le certificat via son endpoint authentifié. */
   telechargerPdf(c: ApprenantCertificat) {
     if (this.downloadingId === c.id) return;
     this.downloadingId = c.id;
@@ -839,12 +835,7 @@ export class MesCertificatsComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.downloadingId = null;
         console.error('Erreur téléchargement certificat:', err);
-        if (c.urlPdfS3) {
-          window.open(c.urlPdfS3, '_blank');
-          this.toast.info('Ouverture du document...');
-        } else {
-          this.toast.error('Erreur lors du téléchargement du certificat.');
-        }
+        this.toast.error('Erreur lors du téléchargement du certificat.');
       },
     });
   }
@@ -891,11 +882,7 @@ export class MesCertificatsComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.pdfPreviewLoading = false;
         console.error('Erreur chargement PDF apercu:', err);
-        if (c.urlPdfS3) {
-          this.pdfPreviewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(c.urlPdfS3);
-        } else {
-          this.toast.error('Impossible de charger le document PDF.');
-        }
+        this.toast.error('Impossible de charger le document PDF.');
       },
     });
   }

@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   UploadedFile,
   ParseUUIDPipe,
+  NotFoundException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -26,6 +27,7 @@ import { ApprenantService } from './apprenant.service';
 import { SubmitApprenantQuizDto, SauvegarderNotesDto, PoserQuestionDto } from './dto/apprenant.dto';
 import { uploadFileFilter, MAX_UPLOAD_FILE_SIZE } from '../../common/utils/file-upload.util';
 import { StorageService } from '../../common/services/storage.service';
+import { sendProtectedDownload } from '../../common/utils/protected-download.util';
 import { PdfService } from '../../common/services/pdf.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as fs from 'fs';
@@ -401,6 +403,21 @@ export class ApprenantController {
 
   private async streamPdf(id: string, req: any, res: Response) {
     const cert: any = await this.service.getCertificatPdf(id, req.user);
+    const fileUrl = cert.urlPdfS3 || '';
+    const isProtectedStoredPdf =
+      fileUrl.startsWith('private://') ||
+      /^\/(?:private\/)?uploads\/certificats\//.test(fileUrl) ||
+      this.storage.isSupabaseCdnUrl(fileUrl, 'certificats');
+
+    if (isProtectedStoredPdf) {
+      const download = await this.storage.getPrivateDownload(fileUrl);
+      if (download.kind === 'local' && !fs.existsSync(download.path)) {
+        throw new NotFoundException('Le PDF privé du certificat est introuvable.');
+      }
+      sendProtectedDownload(res, download, `${cert.numeroSerie}.pdf`);
+      return;
+    }
+
     const localPath = cert.urlPdfS3 ? this.storage.getLocalPath(cert.urlPdfS3) : null;
 
     // 1. Si le fichier physique existe déjà sur disque, le streamer directement

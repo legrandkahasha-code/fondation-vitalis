@@ -99,6 +99,71 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.landing-page,
+.vitalis-public-page {
+  --navy: #124F80;
+  --or: #F0791E;
+  --bleu: #124F80;
+  --bleu-fonce: #124F80;
+  --bleu-clair: #E7F1FA;
+  --or-africain: #F0791E;
+  --or-africain-clair: #FDECDD;
+  --vert: #124F80;
+  --teal: #124F80;
+  --font-display: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
+  color-scheme: light;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing-page app-landing-header {
+  display: contents;
+}
+
+.landing-page :is(h1, h2, h3, h4, h5, h6),
+.vitalis-public-page :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-heading) !important;
+  text-wrap: balance;
+}
+
+.landing-page p,
+.vitalis-public-page p {
+  text-wrap: pretty;
+}
+
+.landing-page p[class~="text-xs"],
+.vitalis-public-page p[class~="text-xs"] {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.landing-page .btn,
+.vitalis-public-page .btn {
+  border-radius: 0.375rem;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  padding: 0.625rem 1rem;
+}
+
+.landing-page .verif-bg-radial {
+  background: radial-gradient(ellipse at 50% 0%, rgba(18, 79, 128, 0.25) 0%, transparent 65%);
+}
+
+.landing-page .badge-hot {
+  background: #124F80;
+}
+
+@media (max-width: 639px) {
+  .landing-page app-landing-header .btn {
+    font-size: 0.8125rem;
+    line-height: 1rem;
+    padding: 0.5rem 0.625rem;
+  }
+}
+
 /* ====================================
  * Accessibilité — Skip to content (WCAG 2.1 AA)
  * ==================================== */

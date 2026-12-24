@@ -89,6 +89,26 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new AllExceptionsFilter());
 
+  const uploadRoots = [
+    join(process.cwd(), 'backend', 'uploads'),
+    join(process.cwd(), 'uploads'),
+  ];
+  const uploadsDir = uploadRoots.find((dir) => fs.existsSync(dir)) || uploadRoots[0];
+  for (const publicFolder of ['hero', 'campus', 'actualites/images', 'actualites/videos', 'cours', 'syllabus']) {
+    const publicDir = join(uploadsDir, publicFolder);
+    if (fs.existsSync(publicDir)) {
+      app.useStaticAssets(publicDir, {
+        prefix: `/uploads/${publicFolder}/`,
+        index: false,
+        setHeaders: (res) => {
+          res.set('Cache-Control', 'public, max-age=3600');
+          res.set('X-Content-Type-Options', 'nosniff');
+          res.set('X-Frame-Options', 'DENY');
+        },
+      });
+    }
+  }
+
   const isProd = process.env.NODE_ENV === 'production';
   const rawCorsOrigin = process.env.CORS_ORIGIN || '';
   const defaultOrigins = [
@@ -197,31 +217,26 @@ async function bootstrap() {
   });
   app.use('/api/landing/contact', contactLimiter);
 
-  const candidateUploads = [
-    join(process.cwd(), 'backend', 'uploads'),
-    join(process.cwd(), 'uploads'),
-  ];
-  const uploadsDir = candidateUploads.find((dir) => fs.existsSync(dir)) || candidateUploads[0];
-  if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
-  }
-
-  app.useStaticAssets(uploadsDir, {
-    prefix: '/uploads/',
-    index: false,
-    setHeaders: (res, path, stat) => {
-      const origin = (res.req as any)?.headers?.origin;
-      if (origin && (allowedOrigins.includes(origin) || origin === 'https://vitaliseup.org' || origin === 'https://www.vitaliseup.org')) {
-        res.set('Access-Control-Allow-Origin', origin);
-      } else {
-        res.set('Access-Control-Allow-Origin', allowedOrigins[0] || 'https://vitaliseup.org');
-      }
-      res.set('Cross-Origin-Resource-Policy', 'cross-origin');
-      res.set('X-Content-Type-Options', 'nosniff');
-      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-      res.set('Accept-Ranges', 'bytes');
-    },
+  // Rate limiter pour les inscriptions newsletter
+  const newsletterLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { statusCode: 429, message: 'Trop de tentatives d\'inscription. Réessayez plus tard.' },
   });
+  app.use('/api/landing/newsletter', newsletterLimiter);
+
+  // Rate limiter strict pour la vérification publique des certificats (anti-énumération)
+  const verifyCertLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { statusCode: 429, message: 'Trop de vérifications effectuées. Réessayez dans 15 minutes.' },
+  });
+  app.use('/api/certification/verifier', verifyCertLimiter);
+
 
   const swaggerEnabled = process.env.SWAGGER_ENABLED === 'true';
   if (swaggerEnabled) {

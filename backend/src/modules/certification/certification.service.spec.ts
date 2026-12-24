@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PedagogieService } from '../pedagogie/pedagogie.service';
 import { PdfService } from '../../common/services/pdf.service';
 import { StorageService } from '../../common/services/storage.service';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -28,7 +28,10 @@ describe('CertificationService (Business Rules)', () => {
   };
 
   const mockPdf = { generateCertificatPdf: jest.fn().mockResolvedValue(Buffer.from('pdf')) };
-  const mockStorage = { uploadFile: jest.fn().mockResolvedValue('/uploads/certificats/test.pdf') };
+  const mockStorage = {
+    uploadFile: jest.fn().mockResolvedValue('/uploads/certificats/test.pdf'),
+    getPrivateDownload: jest.fn().mockResolvedValue({ kind: 'buffer', body: Buffer.from('pdf') }),
+  };
   const mockNotifications = { emit: jest.fn(), stream: jest.fn() };
 
   beforeEach(async () => {
@@ -93,11 +96,36 @@ describe('CertificationService (Business Rules)', () => {
           devoirs: [], quiz: [],
         },
       ]);
-      mockPrisma.certificat.create.mockImplementation(({ data }) => data);
+      mockPrisma.certificat.create.mockImplementation(({ data }) => ({ id: 'cert-1', ...data }));
 
       const res = await service.emettreCertificat('f1', 'u1', 'http://localhost:4200');
       expect(res.success).toBe(true);
       expect(res.certificat.numeroSerie).toMatch(new RegExp(`CERT-${new Date().getFullYear()}-\\d{5}`));
+      expect(res.certificat.urlPdfS3).toBe(`/api/certification/download/${res.certificat.numeroSerie}`);
+      expect(JSON.stringify(res)).not.toContain('/uploads/certificats/');
+      expect(mockNotifications.emit).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          urlPdfS3: `/api/apprenant/certificats/${res.certificat.id}/download`,
+        }),
+      }));
+    });
+  });
+
+  describe('downloadPdf', () => {
+    it('refuses to expose a certificate to a different learner', async () => {
+      mockPrisma.certificat.findFirst.mockResolvedValue({
+        numeroSerie: 'CERT-2026-00001',
+        utilisateurId: 'owner-1',
+        formationId: 'formation-1',
+        urlPdfS3: 'private://supabase/vitalis-private/certificats/test.pdf',
+        formation: { etablissementId: 'etab-1' },
+      });
+
+      await expect(service.downloadPdf('CERT-2026-00001', {
+        id: 'other-learner',
+        role: 'APPRENANT',
+      })).rejects.toThrow(ForbiddenException);
+      expect(mockStorage.getPrivateDownload).not.toHaveBeenCalled();
     });
   });
 });

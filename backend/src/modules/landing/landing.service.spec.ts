@@ -194,6 +194,74 @@ describe('LandingService', () => {
     expect(result.settings.whatsappActif).toBe(false);
   });
 
+  it('publie uniquement les données de formation et les modules explicitement publics', async () => {
+    mockPrismaService.formation.findMany.mockResolvedValueOnce([
+      {
+        id: 'formation-publique',
+        etablissementId: 'internal-establishment-id',
+        titre: 'Formation publique',
+        description: null,
+        objectifs: null,
+        duree: null,
+        debouches: null,
+        prerequis: null,
+        badgeTexte: null,
+        fraisInscription: 0,
+        syllabusUrl: '/private/syllabus.pdf',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        modules: [{ id: 'module-public', titre: 'Module public', ordre: 1 }],
+        formationReferentiel: null,
+      },
+    ]);
+
+    const result = await service.getPublicLandingData();
+    const formation = result.formations[0];
+    const query = mockPrismaService.formation.findMany.mock.calls[0][0];
+
+    expect(result.sessionAnnee).toBe('2027');
+    expect(result.formationsTotal).toBe(18);
+    expect(formation).toMatchObject({
+      fraisInscription: 0,
+      modulesCount: 1,
+      modules: [{ id: 'module-public', titre: 'Module public' }],
+      badgeTexte: 'Inscriptions en cours',
+    });
+    expect(query.include.modules.where).toEqual({ visibilite: 'PUBLIQUE' });
+    expect(formation).not.toHaveProperty('etablissementId');
+    expect(formation).not.toHaveProperty('syllabusUrl');
+    expect(formation).not.toHaveProperty('createdAt');
+    expect(formation).not.toHaveProperty('visibilite');
+  });
+
+  it('génère la brochure avec les modules publics et les montants sans valeurs inventées', async () => {
+    mockPrismaService.formation.findMany.mockResolvedValueOnce([
+      {
+        id: 'formation-publique',
+        titre: 'Formation publique',
+        fraisInscription: 0,
+        duree: null,
+        modules: [{ id: 'module-public', titre: 'Module public', ordre: 1 }],
+        formationReferentiel: null,
+      },
+    ]);
+
+    await service.generateBrochurePdf();
+
+    const query = mockPrismaService.formation.findMany.mock.calls[0][0];
+    const brochure = mockPdfService.generateBrochureCataloguePdf.mock.calls[0][0];
+    expect(query.include.modules.where).toEqual({ visibilite: 'PUBLIQUE' });
+    expect(brochure.anneeSession).toBe('2027');
+    expect(brochure.formations[0]).toMatchObject({
+      fraisInscription: 0,
+      modulesCount: 1,
+      modulesDetails: [{ titre: 'Module public' }],
+      statutInscription: 'Inscriptions en cours',
+    });
+    expect(brochure.formations[0].categorieNom).toBeUndefined();
+    expect(brochure.formations[0].duree).toBeUndefined();
+    expect(brochure.formations[0].debouches).toBeUndefined();
+  });
+
   it('should return settings', async () => {
     const settings = await service.getSettings();
     expect(settings.statsLaureats).toBe(1200);

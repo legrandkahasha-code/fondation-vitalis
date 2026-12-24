@@ -258,19 +258,12 @@ export class AdmissionService {
     });
   }
 
-  getPieceUrl(fileUrl?: string): string {
-    if (!fileUrl) return '';
-    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
-      return fileUrl;
-    }
-    const baseUrl = environment.apiUrl.replace(/\/api\/?$/, '');
-    const cleanPath = fileUrl.startsWith('/') ? fileUrl : `/${fileUrl}`;
-    return `${baseUrl}${cleanPath}`;
-  }
-
   downloadFile(fileUrl: string): Observable<Blob> {
-    const fullUrl = this.getPieceUrl(fileUrl);
-    return this.http.get(fullUrl, { responseType: 'blob' });
+    if (!fileUrl.startsWith('/api/candidatures/')) {
+      throw new Error('Référence de pièce sécurisée invalide.');
+    }
+    const backendBase = environment.apiUrl.replace(/\/api\/?$/, '');
+    return this.http.get(`${backendBase}${fileUrl}`, { responseType: 'blob' });
   }
 
   saveBlob(blob: Blob, filename: string): void {

@@ -1,7 +1,8 @@
 import {
-  Controller, Get, Post, Patch, Delete, Body, Param, Req, UseGuards, ParseUUIDPipe, UseInterceptors, UploadedFile, Query,
+  Controller, Get, Post, Patch, Delete, Body, Param, Req, Res, UseGuards, ParseUUIDPipe, UseInterceptors, UploadedFile, Query,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { EtablissementGuard } from '../../common/guards/etablissement.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -110,6 +111,37 @@ export class CandidatureController {
     @Req() req: any,
   ) {
     return this.service.uploadPiece(id, type || type_piece_candidature.AUTRE, file, req.user);
+  }
+
+  @Get(':id/pieces/:pieceId/download')
+  @Roles(Role.APPRENANT, Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT, Role.PERSONNEL_ADMINISTRATIF)
+  async downloadPiece(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('pieceId', ParseUUIDPipe) pieceId: string,
+    @Req() req: any,
+    @Res() res: Response,
+  ) {
+    const download = await this.service.downloadPiece(id, pieceId, req.user);
+    const safeFilename = download.filename.replace(/["\r\n]/g, '_');
+    const extension = safeFilename.split('.').pop()?.toLowerCase();
+    const contentType = extension === 'pdf'
+      ? 'application/pdf'
+      : extension === 'png'
+        ? 'image/png'
+        : extension === 'jpg' || extension === 'jpeg'
+          ? 'image/jpeg'
+          : extension === 'webp'
+            ? 'image/webp'
+            : 'application/octet-stream';
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (download.kind === 'local') {
+      return res.download(download.path, safeFilename);
+    }
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    return res.send(download.body);
   }
 
   @Delete(':id/pieces/:pieceId')

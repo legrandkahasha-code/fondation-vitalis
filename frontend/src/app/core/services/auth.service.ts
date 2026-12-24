@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap, catchError, of } from 'rxjs';
+import { BehaviorSubject, Observable, tap, catchError, of, switchMap, finalize } from 'rxjs';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { Utilisateur } from '../models';
@@ -15,6 +15,7 @@ export interface AuthResponse {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private apiUrl = `${environment.apiUrl}/utilisateurs`;
+  private accessToken: string | null = null;
   private currentUserSubject = new BehaviorSubject<Utilisateur | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
 
@@ -22,49 +23,31 @@ export class AuthService {
   private isReadySubject = new BehaviorSubject<boolean>(false);
   public isReady$ = this.isReadySubject.asObservable();
 
-  private hasLocalStorage(): boolean {
-    try {
-      return typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
-    } catch {
-      return false;
-    }
-  }
-
-  private getStoredItem(key: string): string | null {
-    return this.hasLocalStorage() ? localStorage.getItem(key) : null;
-  }
-
-  private setStoredItem(key: string, value: string): void {
-    if (this.hasLocalStorage() && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(key, value);
-    }
-  }
-
   private removeStoredItem(key: string): void {
-    if (this.hasLocalStorage() && typeof localStorage.removeItem === 'function') {
-      localStorage.removeItem(key);
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // localStorage indisponible
     }
   }
 
   constructor(private http: HttpClient, private router: Router) {
-    const token = this.getStoredItem('vitalis_token');
-    const savedUser = this.getStoredItem('vitalis_user');
+    // Aucun jeton ni profil en localStorage : le refresh passe par le cookie HttpOnly.
+    this.removeStoredItem('vitalis_token');
+    this.removeStoredItem('vitalis_refresh');
+    this.removeStoredItem('vitalis_user');
 
-    if (savedUser) {
-      try {
-        const user = JSON.parse(savedUser);
-        this.currentUserSubject.next(user);
-      } catch {
-        /* cache utilisateur invalide ignoré */
-      }
-    }
-
-    if (token) {
-      this.isReadySubject.next(true);
-      this.loadMe().subscribe();
-    } else {
-      this.isReadySubject.next(true);
-    }
+    this.doRefreshToken().pipe(
+      switchMap(() => this.loadMe()),
+      catchError(() => {
+        this.accessToken = null;
+        this.currentUserSubject.next(null);
+        return of(null);
+      }),
+      finalize(() => this.isReadySubject.next(true)),
+    ).subscribe();
   }
 
   get currentUser(): Utilisateur | null {
@@ -72,11 +55,11 @@ export class AuthService {
   }
 
   get isAuthenticated(): boolean {
-    return !!this.getStoredItem('vitalis_token');
+    return !!this.accessToken;
   }
 
   get token(): string | null {
-    return this.getStoredItem('vitalis_token');
+    return this.accessToken;
   }
 
   /**
@@ -112,7 +95,6 @@ export class AuthService {
     return this.http.get<Utilisateur>(`${this.apiUrl}/me`).pipe(
       tap((user) => {
         if (user) {
-          this.setStoredItem('vitalis_user', JSON.stringify(user));
           this.currentUserSubject.next(user);
         }
       }),
@@ -162,7 +144,7 @@ export class AuthService {
       { withCredentials: true },
     ).pipe(
       tap((res) => {
-        this.setStoredItem('vitalis_token', res.accessToken);
+        this.accessToken = res.accessToken;
       }),
     );
   }
@@ -175,7 +157,6 @@ export class AuthService {
     return this.http.put<{ success: boolean; utilisateur: Utilisateur }>(`${this.apiUrl}/me`, data).pipe(
       tap((res) => {
         if (res.utilisateur) {
-          this.setStoredItem('vitalis_user', JSON.stringify(res.utilisateur));
           this.currentUserSubject.next(res.utilisateur);
         }
       }),
@@ -183,9 +164,11 @@ export class AuthService {
   }
 
   private storeSession(res: AuthResponse): void {
-    this.setStoredItem('vitalis_token', res.accessToken);
-    // Le refreshToken est désormais dans un cookie HttpOnly — plus stocké en localStorage
-    this.setStoredItem('vitalis_user', JSON.stringify(res.utilisateur));
+    // Stockage du JWT d'accès uniquement en mémoire (protection anti-XSS OWASP)
+    this.accessToken = res.accessToken;
+    this.removeStoredItem('vitalis_token');
+    this.removeStoredItem('vitalis_refresh');
+    this.removeStoredItem('vitalis_user');
     this.currentUserSubject.next(res.utilisateur);
     this.isReadySubject.next(true);
   }
@@ -199,7 +182,9 @@ export class AuthService {
   }
 
   private clearSession(): void {
+    this.accessToken = null;
     this.removeStoredItem('vitalis_token');
+    this.removeStoredItem('vitalis_refresh');
     this.removeStoredItem('vitalis_user');
     this.currentUserSubject.next(null);
   }

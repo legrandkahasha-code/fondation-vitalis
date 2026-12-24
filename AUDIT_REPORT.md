@@ -1,285 +1,252 @@
-# AUDIT COMPLET — Vitalis Center EUP
+# Audit Complet — Vitalis Center EUP
 
-**Date** : 21 décembre 2026  
-**Périmètre** : Landing page (`/`), toutes ses sections, et pages publiques liées (`/login`, `/register`, `/certificats/verifier`, `/certificats/verifier/:numeroSerie`, page `404`), ainsi que les API backend et configurations Nginx/Docker/CI directement liées.  
-**Mode** : Lecture seule — **aucun fichier du code source n’a été modifié**. Tests locaux et non destructifs uniquement.
+**Date de l’audit :** 22 décembre 2026
 
-> **Note de transparence sur la vérification visuelle**  
-> Le sous-agent `browser` via Chrome DevTools MCP n’a pas pu se connecter (absence du fichier `DevToolsActivePort`). Le rendu réel a donc été vérifié et capturé en local avec **Chrome headless** (`frontend/dist/frontend/browser` compilé via `npm.cmd --prefix frontend run build`) sur ordinateur (`1440×900` et pleine page `1440×8600`), sur mobile (`390×844` via iframe de largeur contrainte), ainsi que sur `/login`, `/register`, `/certificats/verifier` et `/page-inexistante`. L’API backend et PostgreSQL n’étant pas actifs localement lors de la capture, le rendu reflète fidèlement le comportement réel de repli hors ligne/API indisponible.  
-> **Captures enregistrées** :
-> - [landing-desktop.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/landing-desktop.png)
-> - [landing-desktop-full.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/landing-desktop-full.png)
-> - [landing-mobile-390.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/landing-mobile-390.png)
-> - [login-desktop.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/login-desktop.png)
-> - [register-desktop.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/register-desktop.png)
-> - [verify-desktop.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/verify-desktop.png)
-> - [notfound-desktop.png](file:///C:/Users/bahat/.gemini/antigravity/brain/f458dd68-b341-4155-9078-67b8fc924e7a/scratch/shots/notfound-desktop.png)
+**Périmètre :** Landing page (`/`), toutes ses sections et modales, ainsi que toutes les pages accessibles depuis celle-ci (`/login`, `/register`, `/candidature`, `/certificats/verifier`, `/mentions-legales`, `/confidentialite`, `/**` 404) et les endpoints API publics associés.
+
+**Posture :** Audit critique, factuel et sans complaisance. **Aucune ligne de code applicatif n’a été modifiée** durant cet audit.
 
 ---
 
-## Synthèse exécutive — Les 5 principales causes de l’impression « non professionnelle »
+## Méthodologie : Ce qui a été vérifié vs non testé
 
-Franchement, l’application a une **bonne base technique backend** (NestJS 11, Prisma, bcrypt 12 rounds, JWT typé access/refresh, verrouillage DB, guards multi-tenant). **Mais la vitrine publique donne immédiatement l’impression d’une maquette générée par IA et non terminée**, pour 5 raisons majeures :
-
-1. **Contenus visuels factices, générés par IA et parfois juridiquement risqués** :
-   - Les **logos partenaires** (`rawbank.png`, `vodacom.png`, `gecamines.png`, `snel.png`, `tmb.png`, `airtel.png`, `regideso.png`, 1,1 à 2,3 Ko chacun) sont de simples **rectangles gris contenant du texte tapé en police générique**, affichés en plus à ~39 % d’opacité effective (`opacity-65 × opacity-60` + `grayscale`).
-   - Les **photos des formateurs et des lauréats** (`formateur-1.jpg`, `grace-mutombo.jpg`, etc., 3,9 à 12 Ko) sont des **disques de couleur avec deux initiales blanches (`JM`, `FD`, `PT`, `GM`, `CL`, `EN`)**.
-   - Les **visuels d’actualités** (`actu-*.jpg`) sont des **grilles colorées synthétiques dont le texte déborde et est coupé à droite** (`...Registre Séc`, `...Session 2`, `...pour l'Ins`, `...par Compétence`), recouvertes en plus par un **second titre blanc** en HTML → collision texte sur texte illisible (visible sur `landing-desktop-full.png`).
-   - Les **images du campus** (`public/assets/campus/*.webp`) sont **générées par IA** et contiennent des erreurs rédhibitoires : `centre-examen-desktop.webp` affiche une banderole **« INSTITUT NATIONAL DE PRÉPARATION PROFESSIONNELLE (INPP) - KINSHASA »** (une autre institution publique congolaise !), `atelier-energie-desktop.webp` affiche des gilets **« VTC KINSHASA »** et du texte illisible, `salle-conferences-desktop.webp` affiche une plaque murale en charabia (`BOISNAAA FAOTTETAOI DOCATOBAC EXCELLENCE`) et un écran `CIOS CNOY`.
-
-2. **Allégations et preuves sociales non vérifiées / trompeuses** :
-   - Badge **« QR & Blockchain »** (`landing.component.html:415-416`) alors qu’aucune blockchain n’existe dans le projet (seulement un hash `SHA-256` dans `certification.service.ts:102-104`).
-   - **« (48 avis) »** codé en dur sur *chaque* formation (`landing.component.html:586`), note **`4.9` ou `4.7`** calculée fictivement selon `aLaUne` (`landing.component.ts:1301-1303`), **`+18% en 2026`** codé en dur (`landing.component.html:355-356`), étoiles **`★★★★★`** codées en dur (`landing.component.html:1077`) au lieu d’utiliser `t.note`.
-   - **Témoignages, formateurs et partenaires pré-remplis en dur** dans `landing.component.ts:615-688` et `landing.service.ts:1708-1809` (ex. Rawbank, Vodacom, Gécamines, SNEL, TMB, Airtel, REGIDESO — avec des URLs de logos supposées comme `https://rawbank.com/logo.png`).
-   - **Contradiction directe sur le chiffre `94%`** : appelé « Taux d’insertion professionnelle » dans le Hero (`landing-hero.component.html:190`), puis « Taux de Réussite » 200 px plus bas (`landing.component.html:381`).
-
-3. **Bugs visibles de mise en page, de CSS et de lisibilité (cassent la crédibilité en 2 secondes)** :
-   - **Breakpoint `xs:` inexistant** en Tailwind v4 (`styles.css` ne définit pas `--breakpoint-xs`). Résultat : **même en 1440px**, le bouton principal du header affiche **« Accès »** au lieu de « Connexion / Espace » (`landing.component.html:136-137`) et la topbar affiche **« Vérifier »** au lieu de « Vérifier un certificat » (`landing.component.html:42-43`).
-   - **Titres `<h2>` noirs sur fond bleu nuit** : `styles.css:185-193` force `color: var(--texte)` (`#1B1D1F`) sur tous les `<h2>`. Dans `#verifier` (`landing.component.html:1680`) et `#video-institutionnelle` (`landing.component.html:820`), `text-white` manque → contraste **1,98:1** sur `#124F80` (visible sur `landing-desktop-full.png`).
-   - **CTA mobile flottant cassé** (`landing-mobile-390.png`) : texte tronqué (`POSTULER POUR LA SES...`) doublé d’un bouton `Candidater` interne, qui **masque les chiffres clés `94%` et `1200+`** dès l’ouverture.
-   - **Moitié droite du Hero complètement vide** sur desktop (`landing-desktop.png`), **grille d’actualités 3 colonnes avec 4 cartes** (1 orpheline).
-   - **Page `/certificats/verifier` sans accents français** partout (`Verification Publique Officielle`, `Verifier l'Authenticite`, `delivre`, `reserves`, `securisee`...) et pied de page à **1,39:1** de contraste (`text-[#D7DBDE]` sur blanc).
-
-4. **Redondance excessive et structure « catalogue de blocs IA »** :
-   - Les mêmes 3 chiffres (`94%`, `1200+`, `100%`) sont répétés **2 fois** d’affilée (Hero + section `#impact-stats`). Les 3 promesses du Hero sont répétées **3 fois** (chiffres + coches vertes + micro-badges frosted glass).
-   - La tutelle « RDC · Ministère de la Formation Professionnelle » apparaît en double (topbar + pilule Hero).
-   - **33 couleurs hexadécimales** différentes dans les templates de la landing, **9 styles de `border-radius`**, **58 occurrences de micro-texte < 12 px** (`8.5px` à `11.5px`), **28 animations** (`animate-ping`, `animate-pulse`, shimmer, laser scan, ken burns, 3 marquees simultanés).
-   - **Pages liées incohérentes** : `/register` n’affiche même pas le logo Vitalis (icône de livre bleu + emojis `🏛️` et `📋`), `/login` utilise l’emoji `💡`, la 404 utilise `📄` et renvoie vers `/dashboard` (qui redirige un visiteur public vers `/login` !).
-
-5. **Problèmes techniques, sécurité et SEO en production** :
-   - **CSP bloquante en production** (`frontend/nginx.conf:18`) : aucune directive `frame-src` (donc Google Maps et YouTube/Vimeo sont bloqués par `default-src 'self'`), et `script-src 'self'` bloque le script inline de `index.html:15-17` et celui de `public/404.html:15-22`.
-   - **Exposition de donnée personnelle (PII / RGPD)** : `GET /api/certification/verifier/:numeroSerie` (`@Public()`) retourne `utilisateur.email` en JSON (`certification.service.ts:192-205`).
-   - **Fichiers logos démesurés** : `logo-vitalis.svg` pèse **1,2 Mo** (c’est un PNG base64 `1536×1438` encapsulé dans un `<svg>` !) et `logo-vitalis.png` pèse **901 Ko**.
-   - **Tests en échec** : backend **3 tests KO / 80** (`landing.service.spec.ts`), frontend **2 tests KO / 9** (`app.spec.ts`), et `ng test` / `jest` échouent dans la CI actuelle uniquement si bloquants (en plus `npm audit` et `lint` sont neutralisés avec `|| true` dans `.github/workflows/ci.yml:38,41,79`).
-   - **Absence totale de `robots.txt`, `sitemap.xml`, `og-image.png`** et d’adresses/téléphones réels (`contactTelephone: '+243 ...'`).
+| Élément | Statut | Preuve / Détail |
+| :--- | :--- | :--- |
+| **Serveurs locaux (Frontend & Backend)** | **Vérifié** | Frontend Angular sur `http://localhost:4200` (HTTP 200) et Backend NestJS sur `http://localhost:3000/health` (HTTP 200, connecté à PostgreSQL/Supabase). |
+| **Données réelles de l’API publique** | **Vérifié** | `GET /api/landing/public` retourne `6` formations, `2` catégories, `3` formateurs, `1` actualité, `1` témoignage, `1` partenaire, `0` espace campus. `GET /api/certification/verifier/CERT-2026-00001` retourne HTTP 200 avec en-têtes Helmet complets. |
+| **Code source complet (Frontend + Backend)** | **Vérifié** | Inspection directe de `app.routes.ts`, `index.html`, `styles.css`, `landing.component.ts/html`, `landing-header.component.*`, `landing-hero.component.*`, `login.component.*`, `register.component.ts`, `verify.component.ts`, `mentions-legales.component.ts`, `confidentialite.component.ts`, `not-found.component.ts`, `main.ts`, `app.module.ts`, `landing.controller.ts`, `landing.service.ts`, `certification.controller.ts`. |
+| **Vulnérabilités des dépendances** | **Vérifié** | Exécution de `npm audit --omit=dev` dans `frontend/` (6 vulnérabilités : 2 modérées, 4 élevées) et `backend/` (16 vulnérabilités : 5 modérées, 9 élevées, 2 critiques). |
+| **Rendu visuel navigateur (Desktop 1440px, Tablette 768px, Mobile 375px)** | **Non testé en navigateur réel** | Le serveur MCP `chrome_devtools` n’a pas pu se connecter (`DevToolsActivePort` absent, débogage à distance Chrome non activé) et les captures headless n’ont pas produit de fichiers. Les constats UI/responsive ci-dessous reposent donc sur **l’analyse statique vérifiée** des templates HTML, des classes Tailwind CSS et de `styles.css`, et devront être confirmés visuellement une fois Chrome connecté. |
+| **Tests de charge / intrusion / écriture en base** | **Non exécutés** | Exclus par les règles de l’audit (tests non destructifs uniquement, rien contre la base distante). |
 
 ---
 
-## Phase 1 : Audit détaillé (7 axes)
+## ÉTAPE 1 : INVENTAIRE TECHNIQUE ET FONCTIONNEL
 
-### 1. Aspect « généré par IA »
-- **Effets à la mode sans justification** : `backdrop-blur-md`/`xl`, badges « frosted glass » (`landing-hero.component.html:240-261`), effet `shimmer-badge` sur le badge `EUP` (`landing.component.html:72`) et sur `Vérification Publique` (`landing.component.html:1676`), barre de scan laser (`styles.css:880-889`), 28 occurrences `animate-*`, 3 bandeaux défilants (`marquee-container`) dont un `FLASH INFO` rouge clignotant (`landing.component.html:1135`) qui fait site d’actualités sensationnaliste plutôt qu’institution d’État.
-- **Emojis utilisés en guise d’icônes** :
-  - `landing.component.html:557-558` : `📊`, `⚙️`, `💻`
-  - `landing.component.html:589, 597` : `🔥`, `⭐`
-  - `landing.component.html:1782` : `💬`
-  - `landing.component.ts:547-551, 1307, 1320` : `💡`, `📬`, `🤝`, `📚`, `🏛️`, `🔥`, `📚`
-  - `login.component.html:72` : `💡`
-  - `register.component.ts:32, 43` : `🏛️`, `📋`
-  - `not-found.component.ts:10` : `📄`
-  - `toast.component.ts:14` : `✅`, `⚠️`, `ℹ️`
-  - `landing.service.ts:1611-1641` : `🏢`, `🌐`, `⚡`, `💼`, `🛡️`, `🌱`
-- **Cartes identiques répétées** :
-  - 4 cartes stats → 4 cartes « Pourquoi choisir » → 3 cartes « APC » → 3 cartes « Formateurs » → 4 cartes « Admission » → 6 cartes « Secteurs » (toutes avec **la même icône d’immeuble SVG**, `landing.component.html:986-989`) → 3 cartes « Témoignages ».
-  - **7 sections consécutives** en grilles de cartes quasi identiques, sans respiration éditoriale ni asymétrie maîtrisée.
-- **Slogans creux / emphase excessive** : « Excellence », « Prestige Mondial », « Formateurs d’élite », « étape historique », « Sans équivoque », « insertion professionnelle garantie » (`landing.service.ts:1514` — promesse intenable juridiquement !).
-- **Faux contenus et images IA** :
-  - `public/assets/campus/centre-examen-desktop.webp` (banderole **INPP — Kinshasa** !), `atelier-energie-desktop.webp` (`VTC KINSHASA` + charabia), `salle-conferences-desktop.webp` (`BOISNAAA...` + `CIOS CNOY`), `lab-informatique-desktop.webp` (rendu IA/stock générique).
-  - `public/assets/partenaires/*.png` (7 rectangles texte synthétiques).
-  - `public/assets/formateurs/*.jpg` et `public/assets/temoignages/*.jpg` (cercles d’initiales).
-  - `public/assets/actualites/*.jpg` (grilles colorées au texte tronqué).
-  - Fallbacks Unsplash codés en dur (`landing.component.html:1330, 1409` ; `landing.service.ts:1720-1852`).
+### 1.1 Technologies utilisées
+- **Frontend :** Angular `^21.2.0` (composants *standalone*, signaux + RxJS), Tailwind CSS `^4.1.12` (`@tailwindcss/postcss`), TypeScript `~5.9.2`, Vitest `^4.0.8`.
+- **Backend :** NestJS `^11.0.1`, Prisma ORM `^7.8.0` (`@prisma/adapter-pg` sur PostgreSQL hébergé chez Supabase), Helmet `^8.2.0`, `express-rate-limit` `^8.5.2`, `class-validator` / `class-transformer`, `pdfkit`, `sharp`, `bcrypt`, `passport-jwt`.
+- **Déploiement / Infra :** `docker-compose.yml` (Postgres 16, MinIO, Backend, Frontend Nginx), `render.yaml`.
 
-### 2. UX (clarté en 5 secondes, parcours, navigation, formulaires, erreurs)
-- **Clarté en 5 secondes** : on comprend *« centre de formation professionnelle agréé en RDC »*, mais pas **quelle formation concrète**, **quel prix/financement**, **quelle adresse exacte à Kinshasa**, ni **quand démarre la prochaine session** (seulement « Session 2026 »).
-- **Catalogue vide trompeur** : lorsque l’API backend est injoignable ou ne renvoie rien, la section `#formations` affiche *« Aucune formation ne correspond à votre recherche. Réinitialiser les filtres »* (`landing.component.html:524-530`) — alors que l’utilisateur n’a saisi aucun filtre !
-- **Culs-de-sac et incohérences de parcours** :
-  - Sur la landing, « Postuler pour la Session 2026 » envoie vers `#formulaire-orientation` (formulaire de contact), tandis que « Accéder aux candidatures » (`landing.component.html:955`) renvoie vers `/candidature` → redirigé vers `/apprenant/candidatures` → bloqué par `apprenantGuard` → **renvoyé vers `/login`** sans message explicatif.
-  - « Postuler à cette session » sur une carte formation (`landing.component.html:634`) passe `?formation=<id>` à `/login`, **mais `LoginComponent` ne lit jamais `queryParams`** ! Le choix est perdu.
-  - `/register` (`register.component.ts:38-48`) dit « Adressez-vous au secrétariat » mais **ne donne ni adresse, ni téléphone, ni email, ni lien vers `#contact`**.
-  - `/login` n’offre ni « Mot de passe oublié ? », ni bouton retour vers l’accueil clairement identifié, ni bascule d’affichage du mot de passe.
-  - La page `404` (`not-found.component.ts:13`) propose « Retour au tableau de bord » (`/dashboard`) au lieu de l’accueil public (`/`).
-- **Navigation desktop tronquée** : dans le header (`landing.component.html:92-115`), 4 liens (`Pourquoi Vitalis`, `Pédagogie`, `Écosystème`, `FAQ`) sont cachés sous `2xl:` (`1536px`) et le menu complet disparaît sous `xl:` (`1280px`). Sur un laptop `1366×768` ou `1440×900`, un visiteur ne voit que 6 liens sur 10 sans savoir qu’un autre contenu existe.
-- **Erreurs et retours** : `envoyerContact()` (`landing.component.ts:1567-1585`) affiche un message d’erreur générique (`Erreur lors de l'envoi de votre demande.`) sans indiquer le champ invalide ni la cause (ex. téléphone invalide ou rate limit 429). En revanche, `landing.service.ts` et le bouton Brochure gèrent correctement l’état `disabled` et le loader.
-- **Badge « Système en ligne » mensonger** : sur `/certificats/verifier` (`verify.component.ts:42-45`), la pastille verte « Système en ligne » est statique en HTML, même quand le backend est hors ligne.
+### 1.2 Arborescence des pages publiques et accessibles depuis la landing page
 
-### 3. UI et accessibilité (WCAG 2.2 AA)
-- **Contrastes mesurés (ratio WCAG minimum : 4,5:1 texte normal, 3:1 grand texte/UI)** :
-  | Paire couleur | Ratio exact | Verdict AA | Emplacement |
-  |---|---|---|---|
-  | `#1B1D1F` sur `#124F80` | **1,98:1** | ÉCHEC CRITIQUE | `landing.component.html:1680` (`<h2>` section `#verifier`, confirmé en capture) |
-  | `#D7DBDE` sur `#FFFFFF` | **1,39:1** | ÉCHEC CRITIQUE | `verify.component.ts:227` (footer SHA-256) |
-  | `#F0791E` sur `#FDECDD` | **2,44:1** | ÉCHEC | Badge `EUP` (`landing.component.html:72`, `login.component.html:18`) & badge vedette (`landing.component.html:596`) |
-  | `#F0791E` sur `#FDF0E6` | **2,52:1** | ÉCHEC | Carte taux de réussite (`landing.component.html:375`) |
-  | `slate-400` sur `#FFFFFF` | **2,56:1** | ÉCHEC | Code formation (`landing.component.html:602`), indicateur pause (`1275`) |
-  | `#9AA1A8` sur `#FFFFFF` | **2,61:1** | ÉCHEC | Promo témoignage (`1098`), labels/footer (`verify.component.ts:135-166, 224`) |
-  | `#C8902A` sur `#FFFFFF` | **2,81:1** | ÉCHEC | Eyebrow « Paroles de Nos Lauréats » (`1064`), nom entreprise (`1096`) |
-  | `#FFFFFF` sur `#F0791E` | **2,82:1** | ÉCHEC | Boutons CTA orange (`1703, 1809, 1962`), badge `Vérification Publique` (`1676`) |
-  | `#2AA9A0` sur `#FFFFFF` | **2,88:1** | ÉCHEC | Sous-titre menu mobile (`164`), temps lecture modale (`1547`) |
-  | `#2AA9A0` sur `#124F80` | **2,96:1** | ÉCHEC | `Aut. N°CFP...` dans la topbar (`landing.component.html:46`) |
-  | `#F0791E` sur `#124F80` | **3,04:1** | ÉCHEC | Lien `Vérifier` topbar (`37`), `REGISTRE OFFICIEL...` (`verify.component.ts:27`) |
-  | `#071527` sur `#C8902A` | **6,53:1** | OK | Bouton principal Hero (`landing-hero.component.html:134`) |
-  | `#124F80` sur `#FFFFFF` | **8,55:1** | OK | Titres & liens foncés |
-- **Micro-typographie** : **58 occurrences** de texte inférieur à `12px` (`text-[8.5px]`, `text-[9px]`, `text-[10px]` ×22, `text-[10.5px]` ×3, `text-[11px]` ×30, `text-[11.5px]` ×1).
-- **Incohérence de système visuel** : **33 couleurs hexadécimales** différentes dans les templates de la landing ; **9 rayons de bordure** (`rounded-2xs`, `rounded-xs`, `rounded`, `rounded-md`, `rounded-lg`, `rounded-xl`, `rounded-full`, `rounded-r`, `rounded-b`).
-- **Typographie H1 incohérente entre pages** : `Playfair Display` sur la landing et `/register`, mais `Public Sans` sur `/login` et `/certificats/verifier`.
-- **Formulaires & attributs WCAG** :
-  - `landing.component.html:1885, 1890, 1912, 1919` : 4 balises `<label>` sans attribut `for=` ni `id=` sur les champs correspondants (`nom`, `telephone`, `message`, `email`).
-  - `verify.component.ts:72` : `<label>` sans `for=` ni `id=` sur l’input `searchInput`.
-  - `landing.component.html:543-546` : attributs **en double** `alt=` + `[alt]=` et `title=` + `[title]=` (même chose ligne `761` et dans `landing-hero.component.html:62-63`).
-  - `landing.component.html:1180, 1329, 1408, 1502` et `landing-hero.component.html:63` : usage de `alt` + `title` redondants.
-  - Modales (`showCredentialsModal`, `selectedArticle`, `videoModalOpen`) : pas de gestion de **focus trap**, ni de retour de focus à la fermeture, et `Escape` ne ferme pas `showCredentialsModal` (`landing.component.ts:821-829` ne gère que `videoModalOpen` et `selectedArticle`).
-  - Menu mobile (`landing.component.html:142-144`) : bouton hamburger sans `[attr.aria-expanded]="mobileMenuOpen"`.
-  - Barre `.barre` sous le titre de `/certificats/verifier` (`verify.component.ts:62`) : invisible (`scaleX(0)`) car aucun `IntersectionObserver` ne pose `.visible` hors de `LandingComponent`.
-  - **Mobile (`390×844`)** : CTA flottant en bas tronqué et qui recouvre `94%` et `1200+` (`landing-mobile-390.png`). De plus, ce CTA est affiché *simultanément* avec le bouton principal identique du Hero.
-  - **Zones tactiles** : bouton `✕` de réinitialisation (`landing.component.html:492`), bouton copier agrément (`284`), liens topbar (`36`) et boutons flèches carrousel Hero `w-7 h-7` (`28px`) sont sous le seuil recommandé WCAG 2.2 AA (`44×44px` idéal, `24×24px` minimum strict avec espacement).
+| Route | Composant / Redirection | Rôle |
+| :--- | :--- | :--- |
+| `/` | `LandingComponent` | Vitrine institutionnelle, catalogue, vérificateur, FAQ, contact, newsletter. |
+| `/login` | `LoginComponent` | Authentification multi-rôles (Apprenant, Formateur, Admin, Personnel). |
+| `/register` | `RegisterComponent` | Page informative expliquant que l’inscription se fait via un centre agréé (aucun formulaire d’inscription). |
+| `/candidature` | Redirige vers `/apprenant/candidatures` (`apprenantGuard`) | **Problème UX** : redirige silencieusement vers `/login` si le visiteur n’est pas connecté. |
+| `/certificats/verifier` et `/certificats/verifier/:numeroSerie` (alias `/verifier`) | `VerifyComponent` | Registre public de vérification de certificat par numéro de série. |
+| `/mentions-legales` | `MentionsLegalesComponent` | Informations légales (contient un bandeau d’alerte interne non finalisé). |
+| `/confidentialite` | `ConfidentialiteComponent` | Politique de confidentialité et droits des utilisateurs. |
+| `/**` | `NotFoundComponent` | Page 404 personnalisée. |
 
-### 4. Communication et cohérence
-- **Orthographe / accents** :
-  - `/certificats/verifier` (`verify.component.ts:27, 59, 61, 64, 73, 91, 117, 129, 135, 139, 147, 151, 156, 183-185, 206, 211-213, 225, 228`) : **plus de 25 mots français sans accents** (`Verification`, `Verifier`, `Authenticite`, `delivre`, `Etablissement`, `Certifiee`, `etablissement d'utilite publique`, `Ministere`, `reserves`, `securisee`, `Autorite`).
-  - `landing.component.html:358-380` : incohérence de formatage numérique (`1200+` sans séparateur de milliers vs `94 %` avec espace dans stats mais `94%` sans espace dans le Hero).
-- **Incohérence de domaine / identité** :
-  - `index.html:23, 38, 41, 60, 71` et `landing.component.ts:166` utilisent **`vitalis-center.cd`**.
-  - `frontend/src/environments/environment.prod.ts:3`, `backend/src/main.ts:91-92` et `certification.controller.ts:26` utilisent **`vitaliseup.org`**.
-  - `README.md:40-44` utilise **`vitalis-center.fr`** (comptes démo).
-  - `render.yaml:30` configure `CORS_ORIGIN` sur **`vitalis-center.onrender.com`**.
-  - Quatre noms de domaine différents coexistent dans le même dépôt.
-- **Informations concrètes manquantes (quoi, pour qui, où, quand, combien)** :
-  - **Où ?** Uniquement « Kinshasa, RDC » — aucune adresse physique complète (commune, avenue, numéro).
-  - **Téléphone ?** Valeur par défaut **`+243 ...`** (`landing.component.ts:168`, `landing.service.ts:1447`).
-  - **Combien ?** Aucune mention de tarifs, frais d’inscription, modalités de paiement ou bourses.
-  - **Quand ?** Aucun calendrier précis des rentrées / dates limites (« Session 2026 » sans mois ni date).
-  - **Mentions légales / RGPD** : la colonne « Mentions Légales » du footer (`landing.component.html:2011-2020`) ne contient qu’une ligne de copyright — **aucune politique de confidentialité, CGU, ni mentions légales cliquables** (pourtant le site collecte noms, téléphones, emails via contact & newsletter).
-
-### 5. Architecture & qualité logicielle
-- **Fichiers monolithiques (maintenabilité dégradée)** :
-  - `frontend/src/app/modules/admin-centre/accueil/admin-accueil.component.ts` : **209 Ko** en un seul fichier.
-  - `frontend/src/app/modules/admin-centre/utilisateurs/utilisateurs.component.ts` : **136 Ko**.
-  - `frontend/src/app/modules/landing/landing.component.html` : **125,5 Ko** (1 963 lignes / 2 156 avec CRLF) + `landing.component.ts` : **71 Ko** (1 640 lignes).
-  - `backend/src/modules/pedagogie/pedagogie.service.ts` : **102 Ko**, `apprenant.service.ts` : **92 Ko**, `landing.service.ts` : **74 Ko** (1 863 lignes).
-- **Duplication & code mort** :
-  - `LandingComponent` (`landing.component.ts:285-382`) duplique entièrement la logique du carrousel Hero déjà extraite dans `LandingHeroComponent` (`landing-hero.component.ts:57-290`), alors que `heroSlides` retourne toujours **1 seul élément** (`landing.component.ts:293-313`).
-  - `landing.component.ts:859-860, 1392-1409` : `heroWidgetTransform`, `onMouseMoveHeroWidget`, `onMouseLeaveHeroWidget`, `activeHeroTab` inutilisés.
-  - `register.component.ts:65-127` : logique complète d’inscription (`form`, `onSubmit()`, appel réseau `etabService.getPublicList()` au `ngOnInit()`) alors que le formulaire a été supprimé du template.
-  - `login.component.ts:21-22, 44-66` : état `notificationMessage` / `notificationType` mort (commenté dans `login.component.html:28`), et `console.log` de debug en prod (`login.component.ts:56`, `error.interceptor.ts:17,25,30`, `landing.component.ts:726,733`).
-  - Double source de vérité WhatsApp (`whatsappWidget`, `settings.whatsappActif`, polling 45s + SSE + BroadcastChannel + `retirerFabWhatsapp()` manipulant le DOM en direct).
-- **Tests en échec** :
-  - **Backend (`npm.cmd --prefix backend test`)** : **1 suite KO / 12 — 3 tests KO / 80** dans `backend/src/modules/landing/landing.service.spec.ts` (`should return settings`, `expose le widget public...`, `révoque heroImageDroitConfirme...`).
-  - **Frontend (`npm.cmd --prefix frontend test -- --watch=false`)** : **1 suite KO / 2 — 2 tests KO / 9** dans `frontend/src/app/app.spec.ts` (`localStorage.getItem` non disponible sous Node/jsdom sans mock).
-  - **Couverture** : seulement **2 fichiers de test** dans tout le frontend (`app.spec.ts` et `campus-display-list.spec.ts`).
-- **CI permissive** (`.github/workflows/ci.yml`) : `npm audit --audit-level=high || true` (lignes 38 et 79) et `npm run lint || true` (ligne 41) masquent les échecs ; les tests frontend (`ng test`) ne sont même pas lancés en CI.
-
-### 6. Sécurité (OWASP Top 10 : 2025)
-- **Points positifs vérifiés** : `bcrypt` 12 rounds (`utilisateurs.service.ts:131, 496, 733, 1207`), JWT typé `access` (15m) / `refresh` (7j) avec rejet explicite du refresh token comme access token (`jwt.strategy.ts:40-42`), verrouillage DB après 5 échecs / 15 min (`utilisateurs.service.ts:68-90`), `ValidationPipe` strict documenté, `ParseUUIDPipe`, honeypot contact, rate limiting global/auth/contact (`main.ts:76-195`).
-- **Constats réels à corriger** :
-  1. **A02 — Security Misconfiguration (CSP bloquante & incomplète)** : `frontend/nginx.conf:18` n’a **pas de `frame-src`** (bloque Google Maps, YouTube, Vimeo sous `default-src 'self'`). À l’inverse, `index.html:15-17` et `public/404.html:15-22` contiennent des **`<script>` inline** bloqués par `script-src 'self'`.
-  2. **A01 / RGPD — Exposition de données personnelles sur endpoint public** : `GET /api/certification/verifier/:numeroSerie` (`@Public()`) retourne `utilisateur.email` dans la réponse JSON (`backend/src/modules/certification/certification.service.ts:192-205`), alors que l’interface n’affiche que nom/prénom.
-  3. **A05 — Injection / DomSanitizer contourné sans liste blanche** : `landing.component.ts:751` (`videoPresentationSafeUrl`) et `landing.component.ts:1602` (`safeMapUrl`) appellent `bypassSecurityTrustResourceUrl()` sur des URLs provenant de la base de données sans vérifier ni le schéma (`https:`) ni les domaines autorisés (`youtube-nocookie.com`, `player.vimeo.com`, `maps.google.com`, `www.google.com/maps`).
-  4. **A05 — Upload SVG & validation magic-bytes incomplète** : `landing.controller.ts:53` accepte `image/svg+xml`, et `storage.service.ts:108` retourne `true` par défaut pour tout type MIME non explicitement testé (dont SVG, WebM, OGG). Bien que `/uploads/` envoie une CSP `sandbox` (`main.ts:217`), un SVG malveillant pourrait être servi via CDN externe (Supabase/S3) si non assaini.
-  5. **A05 — Reverse tabnabbing** : `landing.component.html:1599` ouvre `selectedArticle.videoUrl` avec `target="_blank"` **sans `rel="noopener noreferrer"`**.
-  6. **A05 — `innerHTML` direct** : `landing.component.ts:1320` utilise `container.innerHTML = ...` (contenu actuellement statique, mais mauvaise pratique — à remplacer par du template Angular).
-  7. **A04 — Exposition de `token` JWT en query param SSE** : `jwt.strategy.ts:26-31` lit `?token=` dans l’URL sur les routes contenant `sse` (risque de journalisation dans les logs reverse proxy / navigateur). À noter : `SECURITY_CHECKLIST.md:60` affirme pourtant « Removed URL query parameter extraction » — **contradiction documentaire !**
-  8. **A04 / A07 — Stockage JWT dans `localStorage`** (`auth.service.ts:26, 54, 160-161`) : exposé à tout XSS éventuel (préférer cookie `HttpOnly; Secure; SameSite=Lax` pour le refresh token).
-  9. **A06 — Dépendances non bloquées en CI** : `npm audit` neutralisé (`|| true`). *(Audit réseau `npm audit` en direct non exécuté : environnement sandbox sans accès réseau.)*
-  10. **A08 — Intégrité QR Brochure PDF** : `landing.controller.ts:115` construit le QR code de la brochure officielle depuis les headers client `Origin`/`Referer`/`Host` (risque de *QR poisoning* si envoyé sans garde-fou d’allowlist), contrairement à `certification.controller.ts:23-26` qui a déjà été durci.
-  11. **A09 / Données sensibles** : `README.md:36-44` expose en clair un mot de passe de compte démo générique (`Vitalis2025!`) — à vérifier qu’aucun compte actif en production ne l’utilise.
-  12. **A05 — Validation DTO incomplète** : `UpdateLandingSettingsDto` (`backend/src/modules/landing/dto/landing.dto.ts:82-398`) laisse `heroImage`, `heroImageMobile`, `videoPresentationUrl`, `mapEmbedUrl`, `socialLinkedin/Facebook/Youtube`, `contactEmail` sans `@IsUrl()` / `@IsEmail()` / `@IsSafeMediaUrl()`, et `CreateLandingSectionDto` / `UpdateLandingActualiteDto` acceptent `id`, `createdAt`, `updatedAt` en entrée.
-  13. **A05 — Injection/redirection dans `spa_redirect`** : `public/404.html:20` et `app.ts:23-26` passent `sessionStorage.getItem('spa_redirect')` à `router.navigateByUrl(redirect)` sans vérifier qu’il commence par `/`.
-  14. **A10 — Gestion des erreurs côté `loadMe()` / `AuthInterceptor`** : `error.interceptor.ts:7` utilise un booléen global `isRefreshing` sans file d’attente (`BehaviorSubject`) : si plusieurs requêtes reçoivent `401` en même temps, seule la première tente un refresh et les autres échouent silencieusement.
-
-### 7. Performance et référencement (SEO)
-- **Poids du logo critique** :
-  - `frontend/public/assets/logo-vitalis.svg` = **1 202 651 octets (1,20 Mo)** — en réalité un PNG `1536×1438` encodé en base64 dans un wrapper `<svg>` ! Utilisé comme favicon (`index.html:31`).
-  - `frontend/public/assets/logo-vitalis.png` = **901 539 octets (901 Ko)** — chargé dans le header, la modale d’agrément, le footer, `/login`, `/certificats/verifier` pour un affichage de `32–44 px` de haut ! (Un logo optimisé doit peser **5 à 25 Ko**.)
-- **Images campus brutes lourdes** : bien que des variantes `.webp` existent (`90–136 Ko`), les originaux `.jpg` de **826 à 960 Ko** chacun restent dans `public/assets/campus/` (déployés inutilement).
-- **Bundle frontend** : `npm.cmd --prefix frontend run build` réussit avec un initial de **458,84 Ko brut (106,14 Ko transféré)** et `landing-component` en lazy chunk de **188,33 Ko brut (39,21 Ko transféré)** — acceptable, mais alourdi par le template HTML monolithique de 125 Ko et les polices externes Google Fonts bloquantes (`index.html:28`).
-- **Requêtes redondantes sur la landing** : à l’ouverture, `LandingComponent` lance simultanément `getPublicLandingData()` (avec `?_=Date.now()` qui **casse tout cache HTTP/CDN/ETag !** `landing.service.ts:27-29` !), `getWhatsappWidget()` (déjà inclus dans `/public`), ET un flux **SSE permanent** (`/api/landing/public/events`) + un polling toutes les 45 s (`landing.component.ts:993-997`).
-- **SEO incomplet / cassé** :
-  - **`robots.txt` : ABSENT** (`frontend/public/robots.txt` → `False`).
-  - **`sitemap.xml` : ABSENT** (`frontend/public/sitemap.xml` → `False`).
-  - **`og-image.png` : ABSENT** (`frontend/public/assets/og-image.png` → `False`, alors que `index.html:41, 51` le référencent !).
-  - **Application 100 % CSR (Angular SPA sans SSR ni prerender)** : les moteurs de recherche et aperçus WhatsApp/LinkedIn ne voient qu’un `<app-root></app-root>` vide pour les pages dynamiques (`/certificats/verifier/:numeroSerie`, formations).
-  - **Schéma JSON-LD incohérent** (`index.html:54-80`) : `sameAs: []` vide, pas d’adresse de rue, pas de téléphone, domaine `vitalis-center.cd`.
-  - **Meta obsolètes** (`index.html:12-14, 18-19`) : `X-UA-Compatible`, `HandheldFriendly`, `MobileOptimized` dépassés.
-  - **Attribut `font-size` & balise `meta theme-color`** injectée via inline `<script>` (`index.html:15-17`) alors qu’une simple balise `<meta name="theme-color" content="#071527">` suffit (et n’est pas bloquée par la CSP !).
+### 1.3 Inventaire des sections de la landing page (`/`)
+1. **Topbar institutionnelle** (`landing-header.component.html:2-28`) : texte ministériel, numéro d’agrément, lien `#verifier`.
+2. **Navbar principale** (`landing-header.component.html:31-149`) : logos Vitalis + Ministère, 6 liens d’ancre (`Accueil`, `Formations`, `Admission`, `Vérification`, `FAQ`, `Contact`), bouton `Connexion` / `Mon Espace`, menu mobile.
+3. **Hero** (`landing-hero.component.html`) : agrément cliquable (modale), `<h1>`, liseré or, sous-titre, 2 CTA (`Postuler pour la Session 2026` → `#formulaire-orientation` et `Télécharger la Brochure (PDF)`), 3 réassurances, encadré droit desktop (« Repères officiels »), barre de profils en pied de Hero.
+4. **Repères clés / Statistiques** (`#impact-stats`, `landing.component.html:188-262`) : 4 cartes (`1200+` lauréats, `94 %` réussite, `15` filières, `100 %` titres vérifiables).
+5. **Garanties d’Excellence** (`#avantages`, `landing.component.html:265-289`) : 4 cartes.
+6. **Catalogue des Formations Certifiantes** (`#formations`, `landing.component.html:292-463`) : recherche texte, filtres par catégorie, téléchargement PDF, grille de cartes (6 formations actives en base), encadré intra-entreprise.
+7. **Pédagogie APC** (`#pedagogie`, `landing.component.html:466-500`) : 3 cartes numérotées.
+8. **Corps Enseignant** (`#formateurs`, `landing.component.html:504-533`) : conditionnel (`3` formateurs en base).
+9. **Campus & Ateliers** (`#campus`, `landing.component.html:537-598`) : conditionnel (`0` en base → section masquée).
+10. **Vidéo institutionnelle** (`#video-institutionnelle`, `landing.component.html:601-720`) : conditionnelle (`videoActif` + `videoPresentationUrl`).
+11. **Processus d’Admission en 4 étapes** (`#admission`, `landing.component.html:723-776`) : 4 cartes + bloc « Pour qui / Où / Quand / Tarifs » + bouton `Accéder aux candidatures` (`routerLink="/candidature"`).
+12. **Écosystème & Secteurs** (`#ecosysteme`, `landing.component.html:779-817`) : 6 cartes secteurs.
+13. **Logos Partenaires** (`landing.component.html:821-837`) : conditionnel (`1` partenaire en base).
+14. **Témoignages** (`#temoignages`, `landing.component.html:840-888`) : conditionnel (`1` témoignage en base).
+15. **Actualités** (`#actualites`, `landing.component.html:891-935`) : conditionnel (`1` actualité en base) + modale de lecture.
+16. **Vérification publique de certificat** (`#verifier`, `landing.component.html:1076-1127`) : champ de saisie + bouton + lien exemple `CERT-2026-00001`.
+17. **FAQ interactive** (`#faq`, `landing.component.html:1130-1197`) : onglets de catégories + accordéon + encadré conseiller.
+18. **Bannière CTA finale** (`landing.component.html:1200-1219`) : `Accéder au portail d’admission` (`/login`) + `Demander un rappel` (`#contact`).
+19. **Contact & Orientation** (`#contact` / `#formulaire-orientation`, `landing.component.html:1222-1337`) : coordonnées + carte Google Maps iframe + formulaire 5 champs + honeypot.
+20. **Footer & Newsletter** (`landing.component.html:1340-1474`) : formulaire newsletter + 4 colonnes + barre copyright + boutons flottants (WhatsApp, Scroll-to-top, CTA mobile sticky, notification live).
 
 ---
 
-## Phase 2 : Comparaison internationale (5 références reconnues)
+## ÉTAPE 4 — 1. RÉSUMÉ EXÉCUTIF : LES 5 PRINCIPALES RAISONS POUR LESQUELLES LE PROJET PARAÎT PEU PROFESSIONNEL
 
-| Projet / Organisation | Lien officiel | Ce qu’ils font nettement mieux que Vitalis Center |
-|---|---|---|
-| **OFPPT & My Way** (Maroc — référence publique francophone en formation professionnelle) | [www.ofppt.ma](https://www.ofppt.ma) / [www.myway.ac.ma](https://www.myway.ac.ma) | Séparation claire entre vitrine institutionnelle (OFPPT) et portail d’orientation/pré-inscription (My Way). Catalogue filtrable par secteur, région, établissement et niveau. Aucune photo factice ni avatar à initiales. Zéro effet gadget (pas de marquee « FLASH INFO » clignotant ni badges « Blockchain »). |
-| **AFPA** (France — agence nationale pour la formation professionnelle) | [www.afpa.fr](https://www.afpa.fr) | Parcours guidé dès le haut de page (« Particulier » vs « Entreprise »), moteur de recherche de formations avec durée, modalité, centre et **taux d’accès à l’emploi documenté et sourcé**. Fiches formations détaillées avec **tarifs, financements, prérequis et dates de session réelles**. |
-| **TAFE NSW** (Australie — réseau public TVET de référence mondiale) | [www.tafensw.edu.au](https://www.tafensw.edu.au) | Hiérarchie typographique sobre et autoritaire, palette restreinte (1 bleu institutionnel + 1 accent + neutres), **vraies photographies d’ateliers et de stagiaires** en situation réelle, contrastes WCAG impeccables et navigation mobile épurée sans CTA flottant qui masque le contenu. |
-| **OpenClassrooms** (France / International — formations certifiantes en ligne) | [openclassrooms.com/fr/paths](https://openclassrooms.com/fr/paths) | Preuves concrètes de reconnaissance légale (niveau RNCP, durée, prérequis, débouchés chiffrés), témoignages sobres et attribués, **zéro répétition des mêmes KPI sur 2 écrans consécutifs**, pages d’authentification cohérentes avec la marque. |
-| **Europass Digital Credentials** (Commission européenne — standard de vérification de titres) | [europa.eu/europass — Digital Credentials](https://europa.eu/europass/en/europass-tools/european-digital-credentials) | Langage factuel et rigoureux pour la vérification de certificats (sceau électronique + intégrité du document, **sans utiliser le mot « Blockchain » à tort**), rendu sobre, statuts clairs (« vérifié » / « partiellement vérifié » / « invalide »), accessibilité élevée et zéro exposition de l’email du titulaire. |
-
----
-
-## Phase 3 : Tableau d’audit consolidé
-
-| Page / Section | Problème | Preuve | Catégorie | Gravité | Solution | Effort |
-|---|---|---|---|---|---|---|
-| Global / Médias Campus | Images IA avec nom d’une autre institution (**INPP**) et textes charabia (`VTC`, `BOISNAAA...`, `CIOS CNOY`) | `frontend/public/assets/campus/centre-examen-desktop.webp`, `atelier-energie-desktop.webp`, `salle-conferences-desktop.webp`, `lab-informatique-desktop.webp` | MAL FAIT | **Critique** | Retirer immédiatement toutes les images IA et les remplacer par de vraies photos du centre | M |
-| Landing / Partenaires | Faux logos (rectangles texte gris) + opacité cumulée ~39 % | `frontend/public/assets/partenaires/*.png` (1,1–2,3 Ko) ; `styles.css:692` + `landing.component.html:1045` | MAL FAIT | **Critique** | Ne publier que des partenaires réellement signataires avec logos vectoriels officiels à pleine lisibilité | M |
-| Landing / Formateurs & Témoignages | Faux avatars à initiales (`JM`, `FD`, `PT`, `GM`, `CL`, `EN`) + contenus seedés non vérifiés | `public/assets/formateurs/*.jpg`, `temoignages/*.jpg` ; `landing.component.ts:615-677` ; `landing.service.ts:1708-1793` | MAL FAIT | **Critique** | Remplacer par de vraies photos et profils/témoignages réels (ou masquer les sections tant que non fournis) | M |
-| Landing / Actualités | Grilles synthétiques au texte coupé + collision texte sur texte + 1 carte orpheline (4 cartes sur 3 col.) | `public/assets/actualites/*.jpg` ; `landing.component.html:1180-1242, 1401` ; capture `landing-desktop-full.png` | MAL FAIT | **Critique** | Vraies photos sans texte incrusté ; grille `lg:grid-cols-2` ou 3 cartes max | M |
-| Landing / `#impact-stats` & `#formations` | Fausses mentions « QR & Blockchain », « (48 avis) », `+18% en 2026`, notes 4.9/4.7 inventées, `★★★★★` en dur | `landing.component.html:355, 415-416, 586, 1077` ; `landing.component.ts:1301-1303` | MAL FAIT | **Critique** | Remplacer par « QR Code & Signature SHA-256 » et supprimer tout chiffre/avis non issu d’une vraie mesure | S |
-| Landing / `#verifier` & `#video-institutionnelle` | `<h2>` noir `#1B1D1F` sur fond bleu `#124F80` (**1,98:1**) / `slate-900` | `styles.css:185-193` ; `landing.component.html:820, 1680` ; capture `landing-desktop-full.png` | MAL FAIT | **Critique** | Ajouter `text-white` explicite et corriger les règles `@layer base` | S |
-| Sécurité / Nginx CSP | Pas de `frame-src` (bloque Maps/YouTube/Vimeo) ; `<script>` inline bloqués par `script-src 'self'` | `frontend/nginx.conf:18` ; `frontend/src/index.html:15-17` ; `frontend/public/404.html:15-22` | MAL FAIT | **Critique** | Ajouter `frame-src` strict (Google Maps, youtube-nocookie, vimeo) et supprimer le script inline `theme-color` | S |
-| Sécurité / Vérif certificat | `GET /api/certification/verifier/:numeroSerie` expose `utilisateur.email` en public (RGPD) | `backend/src/modules/certification/certification.service.ts:202` | MAL FAIT | **Critique** | Retirer `email: true` du `select` public | S |
-| Perf / Logo | `logo-vitalis.svg` = 1,20 Mo (PNG base64) et `logo-vitalis.png` = 901 Ko | `frontend/public/assets/logo-vitalis.svg` & `.png` ; `index.html:31-34` | MAL FAIT | **Critique** | Vectoriser proprement le SVG (< 20 Ko) et générer des PNG 32/180/512 px (< 30 Ko) | S |
-| Landing / Header & Topbar | Breakpoint `xs:` inexistant → affiche « Accès » et « Vérifier » même en 1440px | `landing.component.html:42-43, 64, 68, 72, 136-137` ; `styles.css` ; capture `landing-desktop.png` | MAL FAIT | **Haute** | Remplacer `xs:` par `sm:`/`md:` (ou définir `--breakpoint-xs: 420px`) et simplifier la navbar | S |
-| Landing / Mobile CTA flottant | Double bouton tronqué (« POSTULER POUR LA SES... ») recouvrant `94%` et `1200+` | `landing-hero.component.html:433-455` ; capture `landing-mobile-390.png` | MAL FAIT | **Haute** | N’afficher le CTA flottant qu’après défilement du Hero, avec libellé court unique et `pb-20` sur le footer | S |
-| Landing / Hero | Moitié droite vide sur desktop ; double tutelle ; chiffres `94%`/`1200+`/`100%` répétés 2 fois et **contradictoires** (`insertion` vs `réussite`) ; triple répétition des promesses | `landing-hero.component.html:90-261` ; `landing.component.html:336-428` ; capture `landing-desktop.png` | MAL FAIT | **Haute** | Reconstruire un Hero 2 colonnes (texte + vraie photo), 1 seule ligne de tutelle, 1 seul bloc de 3–4 chiffres sourcés | M |
-| Landing / `#formations` | Affiche « Aucune formation ne correspond à votre recherche » sans recherche quand l’API échoue | `landing.component.html:524-530` ; capture `landing-desktop-full.png` | MAL FAIT | **Haute** | Distinguer 3 états : chargement (skeleton), erreur API (message + bouton Réessayer), aucun résultat de filtre | S |
-| Page `/certificats/verifier` | >25 fautes d’accents ; footer à **1,39:1** ; `.barre` invisible ; pastille « Système en ligne » factice | `verify.component.ts:27, 42-45, 59-64, 73, 129-185, 206-229` ; capture `verify-desktop.png` | MAL FAIT | **Haute** | Corriger tout l’orthographe, relever les contrastes ≥ 4,5:1, supprimer `.barre` dépendante de Landing, vérifier réellement `/health` | S |
-| Sécurité / Sanitizer & Brochure QR | `bypassSecurityTrustResourceUrl()` sans allowlist ; QR brochure basé sur `Origin`/`Host` client ; SVG uploadable sans validation stricte | `landing.component.ts:751, 1602` ; `landing.controller.ts:53, 115` ; `storage.service.ts:108` | MAL FAIT | **Haute** | Allowlist stricte d’URLs embed ; `PUBLIC_APP_URL` autoritaire pour brochure ; bloquer/assainir les SVG uploadés | M |
-| Sécurité / DTO & SSE | Champs `id`/`createdAt` et URLs non validées dans `UpdateLandingSettingsDto` ; JWT lu en `?token=` SSE | `landing.dto.ts:82-398` ; `jwt.strategy.ts:26-31` ; `SECURITY_CHECKLIST.md:60` | MAL FAIT | **Haute** | Retirer champs techniques des DTO, ajouter `@IsSafeMediaUrl()`/`@IsEmail()`, migrer SSE vers ticket court / cookie `HttpOnly`, corriger `SECURITY_CHECKLIST.md` | M |
-| SEO / Déploiement | `robots.txt`, `sitemap.xml`, `og-image.png` absents ; 4 domaines différents (`vitalis-center.cd`, `vitaliseup.org`, `vitalis-center.fr`, `onrender.com`) | `frontend/public/` ; `index.html:23-71` ; `environment.prod.ts:3` ; `main.ts:91` ; `README.md:40` ; `render.yaml:30` | MANQUANT | **Haute** | Unifier le domaine officiel unique, ajouter `robots.txt`, `sitemap.xml`, `og-image.png` (1200×630) | S |
-| Légal / Confidentialité | Aucune page Mentions légales, Politique de confidentialité / RGPD, CGU | `landing.component.html:2011-2020` | MANQUANT | **Haute** | Créer `/mentions-legales` et `/confidentialite` et les lier dans le footer et sous les formulaires | M |
-| Contenu / Informations concrètes | Pas d’adresse précise, téléphone `+243 ...`, pas de tarifs/financements ni dates de rentrée | `landing.component.ts:165-168` ; `landing.service.ts:1444-1447` | MANQUANT | **Haute** | Renseigner adresse, téléphone, dates de session, tarifs/modalités réels | S |
-| Tests & CI | 3 tests backend KO, 2 tests frontend KO ; `npm audit` et `lint` masqués (`\|\| true`) ; `ng test` absent de la CI | `landing.service.spec.ts` ; `app.spec.ts` ; `.github/workflows/ci.yml:38, 41, 79` | MAL FAIT | **Haute** | Réparer les 5 tests KO, activer `ng test` et retirer `\|\| true` en CI | M |
-| Pages `/login`, `/register`, `404` | Emojis (`💡`, `🏛️`, `📋`, `📄`) ; `/register` sans logo ni contacts ; `/login` sans « mot de passe oublié » ni retour accueil ; `404` renvoie vers `/dashboard` | `login.component.html:72`, `register.component.ts:20-55`, `not-found.component.ts:10-13` | MAL FAIT | **Moyenne** | Aligner en-tête/logo/typographie, icônes SVG sobres, contacts réels sur `/register`, lien retour `/` sur `/login` et `404` | S |
-| UX / Parcours candidature | `?formation=<id>` ignoré par `/login` ; erreurs contact génériques ; pas de gestion `Escape`/focus trap sur modale agrément | `landing.component.html:634` ; `landing.component.ts:821-829, 1580-1583` ; `login.component.ts` | À AMÉLIORER | **Moyenne** | Conserver le contexte de formation, détailler les messages d’erreur DTO, implémenter `Escape` + focus trap sur toutes les modales | M |
-| UI / Design System | 33 couleurs hex, 9 styles de `border-radius`, 58 micro-textes `<12px`, 28 animations, 3 marquees, emojis partout | `landing.component.html` ; `landing-hero.component.html` ; `styles.css` | À AMÉLIORER | **Moyenne** | Adopter une charte sobre : 1 primaire, 1 accent, neutres, 2 polices, 1 famille d’icônes (ex. Lucide), rayons et espacements unifiés | L |
-| Accessibilité / HTML | 5 `<label>` sans `for=`/`id=` ; `alt`/`title` dupliqués ; bouton hamburger sans `aria-expanded` ; `target="_blank"` sans `noopener` ; contrastes `< 4,5:1` | `landing.component.html:142, 543-546, 761, 1599, 1885-1919` ; `verify.component.ts:72` | MAL FAIT | **Moyenne** | Corriger tous les `for=`/`id=`, supprimer doublons `alt`/`title`, ajouter `aria-expanded` et `rel="noopener noreferrer"` | S |
-| Architecture / Maintenabilité | Fichiers monolithiques (209 Ko, 136 Ko, 125 Ko, 102 Ko), code mort Hero dupliqué, `register.component.ts` mort, `console.log` prod, cache-busting `?_=Date.now()` cassant ETag | `admin-accueil.component.ts`, `landing.component.html/.ts`, `register.component.ts`, `landing.service.ts:27-29`, `error.interceptor.ts:7` | À AMÉLIORER | **Moyenne** | Découper `landing` en sous-composants, supprimer le code mort, retirer `?_=Date.now()`, ajouter une file d’attente refresh JWT | L |
-| Perf / Assets inutilisés | Originaux `.jpg` campus (826–960 Ko chacun) conservés dans `public/assets/campus/` ; `meta` HTML obsolètes | `frontend/public/assets/campus/*.jpg` ; `index.html:12-14, 18-19` | À AMÉLIORER | **Faible** | Retirer les originaux lourds du dossier `public/` et nettoyer `index.html` | S |
-| Architecture / Sécurité mineure | `router.navigateByUrl(spa_redirect)` sans validation de préfixe `/` ; `container.innerHTML` statique | `app.ts:23-26` ; `landing.component.ts:1320` | À AMÉLIORER | **Faible** | Valider `redirect.startsWith('/') && !redirect.startsWith('//')` et remplacer `innerHTML` par du template Angular | S |
+1. **Des preuves techniques et légales qui trahissent un état « brouillon / non fini » :**
+   - La page `/mentions-legales` (`mentions-legales.component.ts:34-36`) affiche publiquement un encadré d’avertissement destiné aux administrateurs : *« Les informations complémentaires d’identification (…) doivent être renseignées par l’administration de l’établissement avant mise en production définitive. »*
+   - Le certificat de démonstration `CERT-2026-00001` vérifié en direct sur `/api/certification/verifier/CERT-2026-00001` renvoie l’empreinte SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, qui est **le hash SHA-256 d’une chaîne vide `""`** — un marqueur de donnée factice immédiatement repérable par tout auditeur ou recruteur technique.
+2. **Des promesses et chiffres vagues, incohérents ou non prouvés :**
+   - Le Hero (`landing.component.ts:138`) et les Stats affichent `1200+ lauréats`, `94 % de réussite`, `15 filières` (alors que l’API en direct ne retourne que **6 formations** et **2 catégories**), sans aucune source datée ni rapport public.
+   - Le bandeau newsletter (`landing.component.html:1345`) promet les *« bourses d’État »*, une promesse forte qui n’est mentionnée ni dans le Hero, ni dans l’Admission, ni dans la FAQ.
+   - Les *« Tarifs & modalités »* (`landing.component.html:767`) disent *« Frais affichés par filière »*, alors qu’**aucun tarif ni fourchette de prix n’apparaît sur les fiches de formation**.
+3. **Un parcours candidat cassé et contradictoire :**
+   - Le même verbe d’action (**« Postuler »**) mène à deux endroits différents : dans le Hero, *« Postuler pour la Session 2026 »* scrolle vers le formulaire de contact (`#formulaire-orientation`), tandis que sur chaque carte formation, *« Postuler à cette session »* envoie vers `/login` (où le candidat découvre qu’il ne peut pas créer de compte lui-même !).
+   - Le bouton *« Accéder aux candidatures »* (`#admission`, `landing.component.html:773`) pointe vers `/candidature`, qui redirige vers `/apprenant/candidatures` (protégé par `apprenantGuard`), ce qui **rejette silencieusement le visiteur vers `/login`** sans message d’explication.
+4. **Une accumulation de sections génériques et de blocs « à moitié vides » :**
+   - La landing page empile **20 sections** verticales (1 620 lignes HTML), mais l’API réelle ne contient qu’**1 témoignage** (dans une grille 3 colonnes), **1 partenaire** (dans un bandeau « Entreprises & institutions partenaires »), **1 actualité** (dans une grille 3 colonnes) et **0 espace campus**. Afficher un seul élément dans des grilles à 3 colonnes crée visuellement un effet « site vide / en construction ».
+5. **Une dette technique et sécuritaire visible dans les dépendances et le code :**
+   - **`LandingComponent` est un « God Component »** de **1 531 lignes TS** et **1 620 lignes HTML** contenant du code mort (ex. `sliderTimer` tournant toutes les 60 ms pour un carrousel d’actualités qui n’est plus dans le template), un `HostListener` clavier incomplet et une logique métier mélangée à l’UI.
+   - **22 vulnérabilités `npm audit`** (dont **2 critiques** côté backend : `proxy-addr` et `cross-spawn`, et **4 élevées** dans `@angular/core` / `@angular/common` / `@angular/compiler` côté frontend).
+   - L’`accessToken` JWT est stocké en `localStorage` (`auth.service.ts:55`), exposant la session en cas de faille XSS.
 
 ---
 
-## Plan d’action classé par priorité
+## ÉTAPE 4 — 2. NOTE SUR 10 PAR AXE
 
-### Priorité P0 — Urgent (Crédibilité, conformité, bugs bloquants)
-1. **Retirer immédiatement** les images IA du campus (surtout celle affichant **INPP**), les faux logos partenaires et les faux avatars à initiales ; masquer les sections vides en attendant les vraies photos/conventions.
-2. **Supprimer toute allégation non vérifiable** : badge `Blockchain`, `(48 avis)`, `+18% en 2026`, notes `4.9/4.7` fictives, `★★★★★` en dur.
-3. **Corriger les bugs visibles immédiats** : `text-white` sur les `<h2>` de `#verifier` et `#video-institutionnelle`, breakpoint `xs:` dans le header/topbar, CTA mobile flottant tronqué qui couvre le Hero, faux message « Aucune formation ne correspond à votre recherche » quand l’API échoue, accents de `/certificats/verifier`, contrastes `< 4,5:1`.
-4. **Corriger les failles sécurité/CSP immédiates** : retirer `email: true` de `verifyCertificat()`, ajouter `frame-src` dans `nginx.conf`, supprimer les scripts inline (`index.html`, `404.html`), durcir `bypassSecurityTrustResourceUrl()`, `PUBLIC_APP_URL` pour la brochure PDF et `rel="noopener noreferrer"`.
-5. **Optimiser les logos** (`logo-vitalis.svg` de 1,2 Mo → < 20 Ko ; `logo-vitalis.png` de 901 Ko → < 30 Ko).
+| Axe d’évaluation | Note | Justification factuelle |
+| :--- | :---: | :--- |
+| **1. UX (Expérience Utilisateur)** | **4,5 / 10** | Parcours d’inscription déroutant (`/candidature` → `/login` sans contexte, CTA « Postuler » incohérents), absence de tarifs malgré la promesse, page `/register` purement passive, surcharge de 20 sections et jusqu’à 4 éléments flottants simultanés en bas d’écran mobile. Points positifs : recherche/filtres sur les formations et FAQ catégorisée. |
+| **2. UI (Interface & Design)** | **5,5 / 10** | Charte institutionnelle cohérente (Navy `#071527`, Bleu `#124F80`/`#1C75BC`, Or `#C8902A`, `Playfair Display` + `Public Sans`). Toutefois, aspect très « template administratif dense » avec 20 blocs empilés, des grilles 3 colonnes déséquilibrées lorsqu’il n’y a qu’1 témoignage ou 1 actualité, et des composants hétérogènes (`rounded-xs` vs `rounded-xl` vs `rounded-md`). |
+| **3. Accessibilité (WCAG 2.2 AA)** | **6,0 / 10** | Bon socle (`skip-link`, `:focus-visible`, `aria-expanded` sur FAQ/menu, `prefers-reduced-motion`, `aria-modal` + focus trap sur les modales). Lacunes : le `<span (click)="resetRecherche()">` (`landing.component.html:328`) n’est pas un `<button>` (non navigable au clavier), certaines cartes cliquables (`admissionList` `div (click)`) ne sont pas des boutons/liens sémantiques, et le badge ambre/or `#C8902A` / `#FDBA74` sur certains fonds nécessite une vérification instrumentée du ratio 4.5:1. |
+| **4. Communication & Confiance** | **4,0 / 10** | L’autorisation ministérielle et le vérificateur QR/SHA-256 sont de vrais atouts, mais ils sont sapés par : l’avertissement non retiré dans `/mentions-legales`, le hash vide `e3b0c44...` sur le certificat de démo, l’absence d’adresse physique précise (juste « Kinshasa, RDC ») et de téléphone fixe, et la promesse non étayée de « bourses d’État ». |
+| **5. Cohérence** | **4,5 / 10** | Contradictions multiples entre promesses et réalité : « 15 filières » vs 6 formations / 2 catégories en API ; « Frais affichés par filière » vs aucun prix affiché ; « Postuler » tantôt vers le formulaire, tantôt vers `/login` ; `rounded-xs` / `rounded-md` / `rounded-xl` mélangés. |
+| **6. Architecture du code** | **4,5 / 10** | Backend NestJS globalement bien structuré en modules avec DTO et Prisma, mais `LandingService` (1 432 lignes) et `LandingComponent` (1 531 lignes TS + 1 620 lignes HTML) sont monolithiques, avec du code mort (`sliderTimer` 60 ms inutilisé, `articleALaUne` non utilisé) et un couplage fort. |
+| **7. Sécurité (OWASP 2025 / ASVS 5.0)** | **6,0 / 10** | Points forts vérifiés : Helmet complet (CSP sans `unsafe-inline` sur `scriptSrc`, HSTS, `X-Frame-Options: SAMEORIGIN`), `ValidationPipe` strict (`whitelist: true, forbidNonWhitelisted: true`), rate limiting sur `/login`, `/register`, `/contact`, honeypot, `AllExceptionsFilter` sans fuite de stack trace en prod, `HttpOnly` cookie pour le refresh token. Points faibles graves : `accessToken` stocké en `localStorage`, 2 vulnérabilités critiques + 13 élevées dans `npm audit`, absence de rate limit dédié sur `/api/landing/newsletter` et sur `/api/certification/verifier/:numeroSerie` (énumération séquentielle `CERT-2026-00001` exposant nom/prénom/moyenne), `styleSrc: ['self', 'unsafe-inline']` dans la CSP. |
+| **8. Performance & Référencement (SEO)** | **5,5 / 10** | Bonnes balises `<head>` (OG, Twitter, JSON-LD `EducationalOrganization`, `robots.txt`, `sitemap.xml`, `loading="lazy"`). Points faibles : SPA Angular sans SSR/prerendering (les crawlers sans JS voient une coquille vide), `logo vitalis.svg` de **1,2 Mo** présent à la racine et dans `backend/assets/` (heureusement `assets/logo-vitalis.svg` dans `frontend/public` ne fait que 467 octets, mais `logo-vitalis.png` est servi partout sans format WebP), polling toutes les 45 s + `visibilitychange` + SSE ouvert simultanément sur la landing. |
 
-### Priorité P1 — Court terme (Confiance, SEO, UX cœur)
-1. Unifier le **nom de domaine officiel** dans tout le dépôt et créer `robots.txt`, `sitemap.xml`, `og-image.png`.
-2. Ajouter les pages **`/mentions-legales`** et **`/confidentialite`**, et compléter les coordonnées réelles (adresse, téléphone, horaires, dates de session, tarifs/financements).
-3. Aligner les pages **`/login`**, **`/register`**, **`/certificats/verifier`** et **`404`** (logo, typographie, suppression des emojis, lien retour `/`, vraies infos d’enrôlement, vrai check `/health`).
-4. Corriger tous les défauts **WCAG 2.2 AA** (labels `for=`/`id=`, `alt`/`title`, `aria-expanded`, `Escape` + focus trap sur les modales, zones tactiles ≥ 44px, textes ≥ 12px).
-5. Réparer les **5 tests unitaires KO** (`landing.service.spec.ts` et `app.spec.ts`) et durcir la CI (`ng test`, retirer `|| true`).
-
-### Priorité P2 — Moyen terme (Refonte UX/UI sobre et professionnelle — Phase 4)
-1. Définir une **charte sobre** : 1 couleur principale, 1 couleur d’accent, neutres, 2 polices max, 1 famille d’icônes (ex. Lucide Angular), échelle d’espacements et rayons unifiée.
-2. Refaire **l’en-tête** (validation avant/après), puis le **Hero** (2 colonnes, vraie photo, 1 seule tutelle, 1 seul bloc de chiffres sourcés).
-3. Refaire section par section en supprimant les répétitions (chiffres dupliqués, marquee des secteurs, `FLASH INFO` rouge clignotant, cartes identiques en série).
-4. Réécrire les textes avec des faits concrets (**quoi, pour qui, où, quand, combien**).
-
-### Priorité P3 — Structuration technique & durcissement avancé
-1. Découper `landing.component.*`, `admin-accueil.component.ts` (209 Ko), `utilisateurs.component.ts` (136 Ko) et `landing.service.ts` (74 Ko).
-2. Supprimer le code mort (`register`, Hero dupliqué, `console.log` prod) et ajouter une file d’attente `refreshToken` dans `error.interceptor.ts`.
-3. Migrer le flux SSE vers un mécanisme sans JWT en query string et renforcer `storage.service.ts` / `UpdateLandingSettingsDto`.
-4. Retirer `?_=Date.now()` sur `/landing/public` pour réactiver le cache HTTP / ETag.
+**Note globale pondérée : 5,0 / 10** — *Base technique backend sérieuse, mais vitrine publique et parcours candidat insuffisamment aboutis pour inspirer confiance à un partenaire institutionnel ou à un candidat exigeant.*
 
 ---
 
-## Point d’arrêt — Validation avant Phase 4
+## ÉTAPE 4 — 3. TABLEAU DES CONSTATS DÉTAILLÉS
 
-Conformément à vos règles, **je m’arrête ici et aucune modification de code n’a été effectuée**.
+| N° | Page / Section | Problème | Preuve | Catégorie | Gravité | Impact | Solution professionnelle | Effort estimé |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | `/mentions-legales` | Bandeau d’avertissement interne affiché publiquement (« doivent être renseignées avant mise en production définitive »), absence de directeur de publication, d’adresse physique complète et de téléphone. | `mentions-legales.component.ts:34-36` | **MAL FAIT** | **Critique** | Décrédibilise immédiatement l’établissement auprès des partenaires, ministères et candidats. | Renseigner l’adresse exacte à Kinshasa, le téléphone, le nom du directeur de publication, l’hébergeur, et supprimer le bandeau d’alerte interne. | 0,5 j |
+| **2** | `/certificats/verifier` & API | Le certificat de démonstration `CERT-2026-00001` possède un `hashVerification` égal au SHA-256 de `""` (`e3b0c442...52b855`), et l’API expose nom/prénom/moyenne sur une séquence prévisible sans rate-limit dédié. | Réponse live `GET /api/certification/verifier/CERT-2026-00001` ; `certification.controller.ts:36-40` | **MAL FAIT** | **Critique** | Un auditeur ou employeur voit un hash vide factice ; risque d’énumération de données personnelles (nom, prénom, moyenne) par script. | Recalculer un vrai hash SHA-256 pour le certificat démo (ou utiliser un vrai jeu de données), ajouter un rate-limiter strict sur `/certification/verifier/:numeroSerie`, masquer la moyenne sur la vue publique (ou la rendre optionnelle) et utiliser un identifiant non séquentiel ou un code de contrôle. | 1 j |
+| **3** | Sécurité Auth (`AuthService`) | `accessToken` JWT et profil utilisateur stockés en `localStorage` (`vitalis_token`, `vitalis_user`). | `auth.service.ts:55-58, 79-85` | **À AMÉLIORER** | **Majeure** | En cas de faille XSS (ou dépendance compromise), un attaquant peut exfiltrer le JWT et usurper la session. | Stocker l’`accessToken` uniquement en mémoire (variable/signal Angular) et s’appuyer sur le cookie `HttpOnly` pour le renouvellement au rechargement. | 1,5 j |
+| **4** | Dépendances (`npm audit`) | 22 vulnérabilités connues en production : 2 critiques (`proxy-addr`, `cross-spawn`) et 9 élevées côté backend ; 4 élevées côté frontend (`@angular/core`, `@angular/common`, `@angular/compiler`). | Sortie vérifiée `npm audit --omit=dev` dans `frontend/` et `backend/` | **À AMÉLIORER** | **Critique** | Risques de spoofing IP (contournement du rate-limiting via `proxy-addr`), DoS (`multer`, `body-parser`), et bypass de sanitisation Angular. | Mettre à jour Angular vers le dernier patch 21.2.x et exécuter `npm audit fix` / mise à jour des paquets backend (`express`, `multer`, `prisma`, `@nestjs/platform-express`), puis re-tester. | 1 j |
+| **5** | Landing `#admission` & `/candidature` | Le bouton « Accéder aux candidatures » pointe vers `/candidature`, qui redirige vers `/apprenant/candidatures` (protégé par `apprenantGuard`) et renvoie l’utilisateur anonyme vers `/login` sans explication. | `landing.component.html:773`, `app.routes.ts:8,56` | **MAL FAIT** | **Majeure** | Effet « porte fermée » brutal : le visiteur clique pour candidater et tombe sur un écran de connexion où il ne peut pas s’inscrire. | Remplacer la cible par `#formulaire-orientation` (ou une vraie page publique de pré-candidature) et réserver `/apprenant/candidatures` aux apprenants déjà enrôlés. | 0,5 j |
+| **6** | Landing `#hero` vs `#formations` | Incohérence du CTA « Postuler » : le Hero scrolle vers `#formulaire-orientation`, alors que chaque carte formation envoie vers `/login?formation=...`. | `landing.component.ts:141,378`, `landing.component.html:444` | **MAL FAIT** | **Majeure** | Le visiteur ne comprend pas s’il faut remplir le formulaire en bas de page ou se connecter. | Unifier : sur chaque carte formation, utiliser `postulerFormation(formation)` (méthode qui existe déjà dans `landing.component.ts:272` mais n’est pas branchée dans le HTML !) pour pré-remplir le formulaire d’orientation. | 0,5 j |
+| **7** | Landing `#formations` & `#admission` | Promesse « Frais affichés par filière » contredite par l’absence totale de tarifs sur les cartes de formations. | `landing.component.html:767` vs `landing.component.html:400-450` | **MANQUANT** | **Majeure** | Perte de confiance et multiplication des demandes de contact uniquement pour demander le prix. | Afficher le tarif (ou « À partir de X $ / gratuit sur financement » / modalités) sur chaque fiche formation, ou corriger le texte pour indiquer comment obtenir le devis. | 0,5 j |
+| **8** | Landing `#impact-stats` & `#formations` | Incohérence chiffrée : les stats affichent `15` filières métiers alors que l’API publique retourne `6` formations et `2` catégories ; le Hero affiche `1200+` lauréats sans source vérifiable. | Réponse live `/api/landing/public` vs `landing.component.ts:145-148` | **MAL FAIT** | **Majeure** | Donne l’impression de chiffres gonflés artificiellement. | Synchroniser dynamiquement le compteur avec le nombre réel de formations/filières publiées et sourcer les chiffres (cohorte, année, périmètre). | 0,5 j |
+| **9** | Landing `#temoignages`, `#actualites`, `partenaires` | Grilles 3 colonnes (`md:grid-cols-3`) alimentées par 1 seul élément en base (`temoignages: 1`, `actualites: 1`, `partenaires: 1`), laissant 2 colonnes vides. | Réponse live `/api/landing/public` ; `landing.component.html:827,848,900` | **À AMÉLIORER** | **Majeure** | Visuellement déséquilibré (grands espaces blancs à droite), donne l’impression d’un site inachevé. | Adapter dynamiquement la grille (`grid-cols-1` si 1 item, `2` si 2 items, `3` si >=3) ou masquer/compléter ces sections tant qu’un minimum de 3 entrées n’est pas atteint. | 0,5 j |
+| **10** | Landing Footer (Newsletter) | Le bandeau promet « ouvertures de sessions & bourses d’État » alors qu’aucune bourse d’État n’est documentée sur le site. De plus, `/api/landing/newsletter` n’a pas de rate-limiter dédié dans `main.ts`. | `landing.component.html:1345`, `main.ts:183-190` | **MAL FAIT** | **Majeure** | Promesse potentiellement trompeuse + risque de spam d’abonnements sur la newsletter. | Retirer « bourses d’État » (ou documenter le dispositif réel) et ajouter `newsletterLimiter` dans `main.ts`. | 0,5 j |
+| **11** | Landing Mobile (overlays flottants) | Accumulation de jusqu’à 4 éléments `fixed` en bas d’écran sur mobile (`< 640px`) : CTA sticky (`z-40`), WhatsApp (`bottom-6 right-6`), Scroll-to-top (`bottom-24 right-6`), notification live (`bottom-5 left-5`). | `landing-hero.component.html:364`, `landing.component.html:1425,1437,1480` | **À AMÉLIORER** | **Majeure** | Chevauchement probable sur petits écrans (375px), obstruction du contenu et fatigue visuelle. | Supprimer la notification flottante `liveActivity` et le scroll-to-top permanent ; ne garder qu’un seul bouton d’action flottant bien positionné au-dessus du CTA sticky mobile. | 0,5 j |
+| **12** | Accessibilité (Clavier & Sémantique) | Bouton de réinitialisation de recherche implémenté avec un `<span (click)="resetRecherche()">✕</span>` sans `role="button"` ni `tabindex`, et cartes d’admission avec `<div (click)="setActiveStep(...)">`. | `landing.component.html:328,735` | **MAL FAIT** | **Mineure** | Inaccessible au clavier et aux lecteurs d’écran (WCAG 2.1.1 / 4.1.2). | Remplacer le `<span>` par `<button type="button" aria-label="Effacer la recherche">` et les `<div>` interactifs par de vrais `<button>`. | 0,5 j |
+| **13** | Architecture Frontend (`LandingComponent`) | Composant monolithique (1 531 lignes TS, 1 620 lignes HTML), code mort actif (`sliderTimer` à 60 ms dans `startSliderLoop()` alors que le slider d’actualités a été remplacé par une grille), `postulerFormation()` non branché. | `landing.component.ts:272,300-420`, `landing.component.html:891-935` | **À AMÉLIORER** | **Majeure** | Consommation CPU inutile (tick 60 ms), maintenance difficile, risque de régressions élevé. | Découper la landing en sous-composants dédiés (Catalog, Verify, Admission, Faq, Contact, Footer), supprimer le code mort du slider d’actualités et brancher `postulerFormation()`. | 2-3 j |
+| **14** | Backend `LandingController` | Message d’erreur d’upload dans `actualiteMediaFilter` mentionne `SVG` comme format accepté alors que `image/svg+xml` est volontairement bloqué dans `ACTUALITE_MEDIA_MIME_TYPES`. | `landing.controller.ts:44-64` | **MAL FAIT** | **Mineure** | Contradiction dans le message d’erreur administrateur. | Retirer « SVG » du message d’erreur `actualiteMediaFilter`. | 0,1 j |
+| **15** | Performance & SEO | SPA pure sans SSR/Prerendering ; balises `<title>` et `<meta description>` statiques identiques sur toutes les routes ; logos servis en PNG au lieu de WebP/SVG léger ; 2 requêtes SSE + polling 45s + `visibilitychange` sur la vitrine. | `app.config.ts`, `index.html`, `landing.component.ts:870-910` | **À AMÉLIORER** | **Majeure** | Indexation SEO limitée pour les pages secondaires (`/certificats/verifier`, `/mentions-legales`) et consommation réseau/batterie inutile sur mobile. | Activer le pré-rendu statique (Angular SSR/Prerender) pour les routes publiques, mettre à jour `Title`/`Meta` par route, convertir les logos en WebP/SVG optimisés, et supprimer le polling redondant si SSE est actif. | 2 j |
+| **16** | Page `/login` | Aucun lien « Mot de passe oublié » fonctionnel ni inscription autonome ; renvoie vers `#contact` sur la landing page. | `login.component.html:92-104` | **À AMÉLIORER** | **Mineure** | Friction élevée pour les utilisateurs qui perdent leur mot de passe (dépendance manuelle au secrétariat). | Ajouter un flux de réinitialisation par e-mail (token temporaire expirant) pour les comptes existants. | 1,5 j |
 
-Pour lancer la **Phase 4 (Refonte)** dès votre validation, merci de confirmer :
-1. Les **priorités validées** (P0 + P1 + P2 ? Ou uniquement la landing page d’abord ?).
-2. Les **éléments réels du projet** à fournir (ou l’autorisation explicite de masquer provisoirement les sections concernées tant qu’ils ne sont pas prêts) :
-   - **Logo officiel** en vrai fichier vectoriel `.svg` (pas un PNG intégré en base64).
-   - **Vraies photos** (campus, ateliers, formateurs, événements réels) avec droit à l’image confirmé.
-   - **Chiffres vérifiables et sourcés** (nombre réel de lauréats, taux de réussite/insertion mesuré et période, nombre exact de filières ouvertes).
-   - **Partenaires et témoignages réels** autorisés par écrit.
-   - **Histoire du projet & infos concrètes** : nom de domaine officiel unique (`vitaliseup.org` ou `vitalis-center.cd` ?), adresse physique complète, numéro de téléphone réel, dates de prochaine session, fourchette de tarifs / bourses / modalités de paiement, et responsable légal pour les mentions légales.
+---
+
+## ÉTAPE 3 & 4 — 4. COMPARAISON INTERNATIONALE
+
+Comparaison réalisée à partir de la consultation réelle de 4 acteurs reconnus de la formation professionnelle et certifiante francophone :
+
+1. **Afpa** — [https://www.afpa.fr](https://www.afpa.fr) (opérateur public français de formation professionnelle qualifiante pour adultes, titres professionnels reconnus par le ministère du Travail).
+2. **Le Cnam** — [https://www.cnam.fr](https://www.cnam.fr) (établissement public d’enseignement supérieur et de formation continue pour adultes, cours du soir, certificats de compétences et blocs capitalisables).
+3. **OpenClassrooms** — [https://openclassrooms.com/fr/](https://openclassrooms.com/fr/) (plateforme de parcours diplômants et certifiants en ligne, mentorat hebdomadaire, financement employeur/alternance).
+4. **Simplon.co** — [https://simplon.co](https://simplon.co) (réseau de fabriques de formation professionnelle aux métiers techniques et numériques par pédagogie active).
+
+### Comparaison section par section
+
+| Section / Critère | Ce que font les références internationales | Ce qui manque à Vitalis Center | Adaptation recommandée pour le public de Kinshasa / RDC |
+| :--- | :--- | :--- | :--- |
+| **Hero (au-dessus de la ligne de flottaison)** | **Afpa / OpenClassrooms** : 1 promesse claire orientée emploi/titre, 1 barre de recherche ou 1 CTA principal unique + preuve chiffrée sourcée. | Trop d’éléments simultanés (topbar + agrément cliquable + 2 CTA + 3 réassurances + encadré droit + barre de profils en bas). | Garder un Hero épuré : 1 titre court orienté métier, 1 CTA principal (« Voir les formations » ou « Demander une orientation »), 1 CTA secondaire (« Vérifier un certificat »), et le sceau d’agrément discret. |
+| **Catalogue de formations** | **Afpa / Le Cnam** : fiches structurées avec **durée exacte, prérequis, prochaines dates de session, lieu, tarif/financement et programme téléchargeable par formation**. | Cartes sans tarif, sans date de rentrée précise, sans syllabus individuel ; bouton « Postuler » renvoie vers `/login`. | Afficher pour chaque formation : **prochaine rentrée**, **tarif transparent (en USD/CDF)**, **horaires (jour / soir / week-end)** et un bouton unique « Candidater / Être rappelé » ouvrant un formulaire pré-rempli. |
+| **Preuves de confiance & Insertion** | **OpenClassrooms / Simplon** : chiffres d’insertion datés avec méthodologie, logos de vrais employeurs partenaires, portraits vidéo ou citations sourcées de lauréats. | `1200+` et `94 %` non sourcés ; 1 seul témoignage et 1 seul partenaire affichés dans des grilles à 3 colonnes ; certificat démo avec hash vide. | Ne publier que des chiffres vérifiables avec année de référence. Collecter au moins 3 vrais témoignages (avec photo, promotion, poste actuel) avant d’afficher la section, sinon la masquer. |
+| **Parcours d’admission** | **Afpa / Simplon** : tunnel clair en 3 étapes (1. Choix de la formation → 2. Réunion d’info / Test → 3. Inscription) sans redirection forcée vers un écran de login fermé. | Redirection `/candidature` → `/login` bloquante ; page `/register` inutile pour le visiteur. | Créer un formulaire de **pré-inscription en ligne** (sans compte préalable) : choix de formation, créneau (jour/soir), niveau d’études, téléphone/WhatsApp. |
+| **Confiance légale & Contact** | **Le Cnam / Afpa** : adresse physique complète (bâtiment, commune, avenue), téléphone direct, mentions légales complètes et nom du responsable. | « Kinshasa, RDC » sans commune ni avenue, pas de téléphone fixe affiché, bandeau « à compléter avant mise en production » sur `/mentions-legales`. | Afficher l’adresse exacte à Kinshasa (commune, avenue, repère), le numéro de téléphone du secrétariat + WhatsApp actif, et des mentions légales finalisées. |
+
+---
+
+## ÉTAPE 4 — 5. STRUCTURE RECOMMANDÉE DE LA NOUVELLE LANDING PAGE (AVEC TEXTES PROPOSÉS)
+
+Objectif : passer de **20 sections** dispersées à **9 sections nettes, crédibles et orientées conversion**, adaptées à la réalité de Kinshasa (connexion mobile, WhatsApp très utilisé, besoin de transparence sur les horaires, tarifs et reconnaissance d’État).
+
+### 1. En-tête (Topbar + Navbar simplifiée)
+- **Topbar :** `Centre agréé · Autorisation N°CFP 00095/MIN-FP/DG-FP/KMG/JPU/2026 — Kinshasa, RDC` | Lien droite : `Vérifier un certificat`
+- **Navbar :** Logo Vitalis + Logo Ministère | 4 liens : `Formations`, `Admission`, `Vérifier un titre`, `Contact` | Bouton `Espace Apprenant` (`/login`)
+
+### 2. Hero (Clarté en 5 secondes)
+- **Sur-titre :** `Établissement d’Utilité Publique · Sous tutelle du Ministère de la Formation Professionnelle (RDC)`
+- **H1 :** `Formez-vous aux métiers qui recrutent à Kinshasa, avec un titre reconnu par l’État.`
+- **Sous-titre :** `Parcours pratiques en informatique, gestion OHADA, énergie et BTP. Cours en journée ou en soir, encadrement par des professionnels et certificats infalsifiables vérifiables en ligne.`
+- **CTA principal :** `Déposer une demande d’admission` (scrolle vers `#formulaire-orientation`)
+- **CTA secondaire :** `Explorer les 6 formations` (scrolle vers `#formations`)
+- **Encadré droit (Desktop) :** *Repères officiels* (Tutelle, Agrément, Pédagogie APC, Horaires Jour/Soir).
+
+### 3. Bandeau Repères Clés (4 chiffres exacts et sourcés)
+- `6` **Formations certifiantes actives** *(Catalogue 2026)*
+- `70 %` **De pratique en atelier** *(Approche par Compétences)*
+- `100 %` **Titres vérifiables en ligne** *(QR Code & empreinte SHA-256)*
+- `2` **Rythmes au choix** *(Sessions en journée & cours du soir)*
+
+### 4. Catalogue des Formations Certifiantes (`#formations`)
+- **Titre :** `Nos formations certifiantes — Session 2026`
+- **Sous-titre :** `Consultez la durée, les prérequis, les horaires et demandez votre orientation en 1 clic.`
+- **Sur chaque carte :** Badge catégorie + Prochaine rentrée + Durée + Modules + **Tarif / Modalités** + Bouton **`Postuler à cette formation`** (pré-remplit `#formulaire-orientation` via `postulerFormation()`).
+- **Lien secondaire :** `Télécharger la brochure complète 2026 (PDF)`.
+
+### 5. Pédagogie & Garanties (`#pedagogie` — fusion d’Avantages + APC)
+- **Titre :** `Une pédagogie orientée emploi`
+- **3 cartes maximum :**
+  1. `Agrément d’État` — Titres délivrés sous la tutelle du Ministère de la Formation Professionnelle.
+  2. `70 % Pratique terrain` — Ateliers, projets réels et évaluation continue par compétences (APC).
+  3. `Espace numérique & suivi` — Supports de cours, évaluations et certificats accessibles en ligne.
+
+### 6. Processus d’Admission en 3 étapes (`#admission`)
+- **Titre :** `Comment rejoindre la prochaine cohorte ?`
+  - **Étape 1 — Demande d’orientation :** Remplissez le formulaire ci-dessous ou passez au secrétariat à Kinshasa.
+  - **Étape 2 — Entretien & positionnement :** Validation de vos prérequis et choix du créneau (journée ou soir).
+  - **Étape 3 — Enrôlement & démarrage :** Activation de votre espace apprenant et début des ateliers.
+
+### 7. Vérificateur Public de Certificats (`#verifier`)
+- **Titre :** `Employeurs & institutions : vérifiez un certificat en 5 secondes`
+- **Sous-titre :** `Saisissez le numéro de série figurant sur l’attestation pour consulter son authenticité dans le registre officiel.`
+- **Champ + bouton :** `Vérifier le certificat`
+
+### 8. FAQ Essentielle (`#faq` — 5 à 6 questions clés)
+- Reconnaissance d’État, tarifs & paiement échelonné, horaires (cours du soir), prérequis, vérification par QR Code, formations pour entreprises.
+
+### 9. Contact, Localisation & Formulaire d’Orientation (`#contact` / `#formulaire-orientation`) + Footer
+- **Adresse complète** (commune, avenue, numéro à Kinshasa), **téléphone direct**, **WhatsApp**, **horaires**, **carte Google Maps**.
+- **Formulaire d’orientation** (avec filière pré-sélectionnée) + **Newsletter sobre** (*« Recevez les dates d’ouverture des prochaines sessions »*, sans mention non vérifiée de bourses d’État).
+- **Footer propre** avec mentions légales finalisées et politique de confidentialité.
+
+---
+
+## ÉTAPE 4 — 6. PLAN D’ACTION PRIORISÉ
+
+### Phase 1 : Urgent — Sécurité & Blocages de crédibilité (2 à 3 jours)
+1. **Corriger `/mentions-legales`** : retirer le bandeau d’avertissement « avant mise en production » et renseigner l’adresse complète à Kinshasa, le téléphone, le directeur de publication et l’hébergeur.
+2. **Corriger le certificat démo `CERT-2026-00001`** : remplacer le hash SHA-256 vide (`e3b0c44...`) par une empreinte réelle ; ajouter un rate-limiter strict sur `GET /api/certification/verifier/:numeroSerie` et masquer la moyenne générale sur la réponse publique.
+3. **Mettre à jour les dépendances vulnérables** (`npm audit fix` / mise à jour Angular 21.2.x et paquets backend critiques `proxy-addr`, `cross-spawn`, `multer`, `body-parser`).
+4. **Sécuriser le stockage JWT** : ne plus stocker l’`accessToken` dans `localStorage` ; le conserver en mémoire et utiliser le cookie `HttpOnly` pour le refresh.
+5. **Corriger les liens cassés du tunnel candidat** :
+   - Brancher `(click)="postulerFormation(formation, $event)"` sur les cartes de formations au lieu de `routerLink="/login"`.
+   - Faire pointer le CTA d’admission vers `#formulaire-orientation` au lieu de `/candidature` (qui rejette vers `/login`).
+
+### Phase 2 : Corrections rapides — UX, UI & Cohérence (2 à 3 jours)
+1. **Synchroniser les chiffres et promesses** : aligner le compteur de filières sur les données réelles, retirer la mention « bourses d’État » de la newsletter, afficher les tarifs ou renvoyer explicitement vers un devis sur les cartes formations.
+2. **Nettoyer les grilles et overlays mobiles** : adapter les grilles de témoignages/actualités/partenaires au nombre réel d’items (ou masquer si `< 2`), et réduire les boutons flottants mobiles à 1 seul élément non bloquant.
+3. **Corriger l’accessibilité** : remplacer `<span (click)>` et `<div (click)>` par des `<button type="button">` ; corriger le message d’erreur SVG dans `landing.controller.ts`.
+4. **Ajouter le rate-limiter sur `/api/landing/newsletter`** dans `main.ts`.
+
+### Phase 3 : Refonte de fond — Architecture, SEO & Conversion (1 à 2 semaines)
+1. **Refactoriser `LandingComponent`** (1 531 lignes TS / 1 620 lignes HTML) en sous-composants autonomes (`LandingCatalog`, `LandingVerify`, `LandingAdmission`, `LandingFaq`, `LandingContact`, `LandingFooter`) et supprimer le code mort (`sliderTimer` 60 ms).
+2. **Activer le pré-rendu (SSR / Prerender Angular)** sur les routes publiques et ajouter les services `Title` et `Meta` par route (`/certificats/verifier`, `/mentions-legales`, `/confidentialite`, `/login`).
+3. **Optimiser les médias et flux réseau** : convertir les logos en WebP/SVG légers, supprimer le polling 45s redondant lorsque le flux SSE est connecté.
+4. **Ajouter un flux « Mot de passe oublié »** sur `/login` et tester l’ensemble du parcours sur Chrome (1440px, 768px, 375px) avec vérification visuelle et Lighthouse.
+
+---
+
+## Addendum — état des mesures de sécurité
+
+Les constats de sécurité ci-dessus décrivent l’état observé pendant l’audit initial. Les correctifs de code ci-dessous ont depuis été appliqués :
+
+- Les répertoires d’uploads ne sont plus publiés en bloc. Les pièces de candidature, du dossier apprenant, les soumissions de devoirs et les PDF de certificats passent par des routes authentifiées avec vérification des droits.
+- Les liens de fichiers retournés aux interfaces sont des routes API protégées, y compris pour les anciens objets référencés dans la base. Les deux intercepteurs Angular limitent l’envoi et le renouvellement du JWT à l’origine et au chemin de l’API configurée.
+- La vérification publique d’un certificat ne renvoie plus que son numéro de série et sa date d’émission. Les PDF sont servis par des routes protégées.
+- Le JWT d’accès est conservé en mémoire côté navigateur plutôt que dans `localStorage`.
+- Angular a été mis à jour vers `21.2.28`. `npm audit --omit=dev` frontend ne signale plus de vulnérabilité.
+
+### Validation de code
+
+- Backend : compilation réussie ; 12 suites et 86 tests réussis.
+- Frontend : compilation réussie ; 2 suites et 9 tests réussis.
+
+### Actions encore indispensables avant de déclarer la sécurité opérationnelle
+
+1. **Révoquer et renouveler la clé secrète Supabase** qui a été exposée dans une sortie de diagnostic antérieure. Elle doit être considérée compromise ; ne pas la recopier dans ce rapport.
+2. **Vérifier dans Supabase que le bucket privé est effectivement privé**, que la clé publique ne peut pas lire les objets sensibles et que les permissions/RLS sont conformes.
+3. **Migrer puis supprimer les anciens objets sensibles du bucket public** (notamment dossiers, candidatures, justificatifs, devoirs et certificats). Le code masque désormais leurs URL dans l’application, mais ne peut pas empêcher l’accès direct tant que ces copies restent publiques.
+4. **Planifier la mise à jour majeure de Prisma** : `npm audit --omit=dev` backend signale encore 4 vulnérabilités élevées transitives (`effect` et `mysql2`). La correction proposée implique Prisma 8.0.1, donc une migration majeure qui doit être planifiée et testée séparément. Aucun `--force` n’a été appliqué au backend.
+5. Le rapport complet des dépendances frontend inclut encore des vulnérabilités de développement ; elles ne sont pas présentes dans l’audit de production (`--omit=dev`) et doivent être traitées lors de la mise à jour compatible de la chaîne de build Angular.

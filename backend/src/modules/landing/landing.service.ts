@@ -34,6 +34,8 @@ interface CachedLandingEntry {
 
 @Injectable()
 export class LandingService {
+  static readonly SESSION_ADMISSION_YEAR = '2027';
+
   private static cachedLandingData: CachedLandingEntry | null = null;
   private static readonly TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -70,7 +72,9 @@ export class LandingService {
           payload.type === 'ACTUALITE_UPDATE' ||
           payload.type === 'HEARTBEAT',
       ),
-      map((payload) => ({ data: payload }) as unknown as MessageEvent),
+      map((payload) => ({
+        data: { type: payload.type, timestamp: payload.timestamp },
+      }) as unknown as MessageEvent),
     );
   }
 
@@ -257,29 +261,39 @@ export class LandingService {
     });
 
     // 10. Récupérer les formations publiées de la base de données avec filière et niveau
-    const formationsDb = await this.prisma.formation.findMany({
-      where: {
-        actif: true,
-        publieSurLanding: true,
-      },
-      include: {
-        _count: {
-          select: { modules: true },
-        },
-        formationReferentiel: {
-          include: {
-            filiere: true,
-            niveau: true,
+    const publicFormationFilter = {
+      actif: true,
+      publieSurLanding: true,
+    };
+    const [formationsDb, formationsTotal] = await Promise.all([
+      this.prisma.formation.findMany({
+        where: publicFormationFilter,
+        include: {
+          modules: {
+            where: { visibilite: 'PUBLIQUE' },
+            select: {
+              id: true,
+              titre: true,
+              ordre: true,
+            },
+            orderBy: [{ ordre: 'asc' }, { titre: 'asc' }],
+          },
+          formationReferentiel: {
+            include: {
+              filiere: true,
+              niveau: true,
+            },
           },
         },
-      },
-      orderBy: [
-        { aLaUne: 'desc' },
-        { ordre: 'asc' },
-        { createdAt: 'desc' },
-      ],
-      take: 50,
-    });
+        orderBy: [
+          { aLaUne: 'desc' },
+          { ordre: 'asc' },
+          { createdAt: 'desc' },
+        ],
+        take: 50,
+      }),
+      this.prisma.formation.count({ where: publicFormationFilter }),
+    ]);
 
     const result = {
       settings: {
@@ -299,6 +313,8 @@ export class LandingService {
       campus,
       partenaires,
       categories,
+      sessionAnnee: LandingService.SESSION_ADMISSION_YEAR,
+      formationsTotal,
       formations: formationsDb.map((f: any) => {
         const ref = f.formationReferentiel;
         const filiere = ref?.filiere;
@@ -339,32 +355,26 @@ export class LandingService {
           }
         }
 
-        const debouchesDefaut = categorieCode === 'gestion'
-          ? 'Manager, Gestionnaire de projets, Auditeur, Responsable Administratif'
-          : categorieCode === 'technique'
-            ? 'Technicien Supérieur, Superviseur Technique, Installateur Spécialisé'
-            : 'Développeur d\'Applications, Spécialiste Systèmes & Réseaux, Consultant IT';
-
         return {
           id: f.id,
           titre: f.titre,
           code: f.code,
-          description: f.description || '',
-          duree: f.duree || '40 Heures',
-          debouches: f.debouches || debouchesDefaut,
-          prerequis: f.prerequis || (niveau?.libelle ? `Niveau ${niveau.libelle} ou expérience équivalente` : 'Niveau secondaire ou test de positionnement'),
-          badgeTexte: f.badgeTexte || (f.aLaUne ? 'Formation à la une' : 'Session ouverte'),
+          description: f.description || null,
+          objectifs: f.objectifs || null,
+          duree: f.duree || null,
+          debouches: f.debouches || null,
+          prerequis: f.prerequis || null,
+          badgeTexte: f.badgeTexte || 'Inscriptions en cours',
           aLaUne: Boolean(f.aLaUne),
-          modulesCount: f._count?.modules || 0,
-          filiereId: filiere?.id || null,
-          filiereCode: filiere?.code || null,
+          fraisInscription: f.fraisInscription != null ? Number(f.fraisInscription) : null,
+          modulesCount: Array.isArray(f.modules) ? f.modules.length : 0,
           filiereNom: filiere?.libelle || null,
-          niveauCode: niveau?.code || null,
           niveauNom: niveau?.libelle || null,
           categorieOfficielle: categorieCode,
           imageUrl: f.imageUrl || null,
-          syllabusUrl: f.syllabusUrl || null,
-          createdAt: f.createdAt,
+          modules: Array.isArray(f.modules)
+            ? f.modules.map((module: any) => ({ id: module.id, titre: module.titre }))
+            : [],
         };
       }),
     };
@@ -492,7 +502,7 @@ export class LandingService {
           { createdAt: 'desc' },
         ],
         include: {
-          _count: { select: { modules: true } },
+          _count: { select: { modules: { where: { visibilite: 'PUBLIQUE' } } } },
           formationReferentiel: {
             include: {
               filiere: true,
@@ -537,12 +547,11 @@ export class LandingService {
         titre: f.titre,
         code: f.code,
         description: f.description || '',
-        duree: f.duree || '40 Heures',
+        duree: f.duree || null,
         debouches: f.debouches || '',
         prerequis: f.prerequis || '',
         aLaUne: Boolean(f.aLaUne),
         modulesCount: f._count?.modules || 0,
-        visibilite: f.visibilite || 'INSCRITS_SEULEMENT',
         filiereId: filiere?.id || null,
         filiereCode: filiere?.code || null,
         filiereNom: filiere?.libelle || null,
@@ -551,8 +560,6 @@ export class LandingService {
         niveauNom: niveau?.libelle || null,
         categorieOfficielle: categorieCode,
         imageUrl: f.imageUrl || null,
-        syllabusUrl: f.syllabusUrl || null,
-        createdAt: f.createdAt,
       };
     });
 
@@ -604,7 +611,7 @@ export class LandingService {
   }
 
   /**
-   * Génération de la Brochure Officielle des Formations 2026 (Catalogue dynamique PDF)
+   * Génération du catalogue PDF dynamique pour la session active
    */
   async generateBrochurePdf(origin?: string): Promise<Buffer> {
     const [settings, formationsDb, categories] = await Promise.all([
@@ -619,6 +626,12 @@ export class LandingService {
             select: { modules: true },
           },
           modules: {
+            where: { visibilite: 'PUBLIQUE' },
+            select: {
+              id: true,
+              titre: true,
+              ordre: true,
+            },
             orderBy: [{ ordre: 'asc' }, { titre: 'asc' }],
           },
           formationReferentiel: {
@@ -640,67 +653,34 @@ export class LandingService {
       }),
     ]);
 
-    const catMap = new Map<string, { libelle: string; couleur?: string }>();
+    const catMap = new Map<string, { libelle: string }>();
     categories.forEach((c: any) => {
-      catMap.set(c.code, { libelle: c.libelle, couleur: c.couleur });
+      catMap.set(c.code, { libelle: c.libelle });
     });
-
-    const defaultColors: { [key: string]: string } = {
-      tech: '#1C75BC',
-      tic: '#1C75BC',
-      gestion: '#F0791E',
-      technique: '#276B44',
-      'technique-electronique': '#D97706',
-      sante: '#0D9488',
-      btp: '#276B44',
-      arts: '#E11D48',
-    };
 
     const formations = formationsDb.map((f: any) => {
-      const ref = f.formationReferentiel;
-      const catCode = f.categorie || 'tech';
-      const catObj = catMap.get(catCode);
-      const catNom = catObj?.libelle || f.categorieNom || (catCode === 'tic' ? 'Technologies de l\'Information' : 'Formation Certifiante');
-      const catCouleur = catObj?.couleur || defaultColors[catCode] || '#1C75BC';
+      const catObj = f.categorie ? catMap.get(f.categorie) : undefined;
+      const catCouleur = f.categorie?.toLowerCase() === 'gestion' ? '#F0791E' : '#124F80';
 
-      const modules = f.modules || ref?.modules || [];
-      const dureeStr = f.duree || (ref?.dureeHeures ? `${ref.dureeHeures} heures` : '3 à 6 mois (120h)');
-      const debouchesStr = f.debouches || ref?.debouches || 'Insertion professionnelle en entreprise & indépendance';
+      const modules = Array.isArray(f.modules) ? f.modules : [];
 
       return {
-        id: f.id,
-        code: f.code || ref?.code || undefined,
-        titre: f.titre || ref?.titre,
-        categorieNom: catNom,
+        code: f.code || undefined,
+        titre: f.titre,
+        categorieNom: catObj?.libelle || undefined,
         categorieCouleur: catCouleur,
-        description: f.description || ref?.description || '',
-        objectifs: f.objectifs || ref?.objectifs || '',
-        duree: dureeStr,
-        modulesCount: modules.length > 0 ? modules.length : (f.modulesCount || 4),
-        debouches: debouchesStr,
-        prochaineSession: f.prochaineSession || f.badgeTexte || 'Session 2026 · Inscriptions ouvertes',
-        aLaUne: !!f.aLaUne,
+        description: f.description || undefined,
+        objectifs: f.objectifs || undefined,
+        duree: f.duree || undefined,
+        prerequis: f.prerequis || undefined,
+        fraisInscription: f.fraisInscription != null ? Number(f.fraisInscription) : null,
+        modulesCount: modules.length,
+        debouches: f.debouches || undefined,
+        statutInscription: f.badgeTexte || 'Inscriptions en cours',
         imageUrl: f.imageUrl || null,
-        modulesDetails: modules.map((m: any) => ({
-          titre: m.titre,
-          dureeHeures: m.dureeHeures,
-        })),
+        modulesDetails: modules.map((m: any) => ({ titre: m.titre })),
       };
     });
-
-    // Pôles dynamiques issus des catégories réelles en base
-    const poles = categories.length > 0
-      ? categories.slice(0, 3).map((c: any) => ({
-          code: (c.code || 'POLE').toUpperCase().slice(0, 6),
-          couleur: c.couleur || defaultColors[c.code] || '#124F80',
-          titre: `Pôle ${c.libelle}`,
-          desc: c.description || 'Programmes pratiques animés par des experts sous agrément ministériel.',
-        }))
-      : [
-          { code: 'TECH', couleur: '#124F80', titre: 'Pôle Technologies & Numérique', desc: 'Développement Web & Mobile, Réseaux Informatiques, Cybersécurité, Intelligence Artificielle & Cloud.' },
-          { code: 'GEST', couleur: '#C8902A', titre: 'Pôle Gestion, Comptabilité & Management', desc: 'Comptabilité OHADA, Gestion Financière, Secrétariat de Direction, Ressources Humaines & Bureautique.' },
-          { code: 'BTP', couleur: '#276B44', titre: 'Pôle Énergie, Électrotechnique & Métiers Urbains', desc: 'Énergie Solaire Photovoltaïque, Électricité Bâtiment & Industrielle, Coupe & Confection Professionnelle.' },
-        ];
 
     // Détermination de l'URL publique de référence
     const publicSiteUrl = origin && !origin.includes('localhost') && !origin.includes('127.0.0.1') && !origin.includes('api.vitaliseup.org')
@@ -710,26 +690,16 @@ export class LandingService {
     const qrUrl = `${publicSiteUrl}/#formulaire-orientation`;
 
     return this.pdfService.generateBrochureCataloguePdf({
-      anneeSession: '2026',
-      agrementNumero: settings?.heroNumeroAgrement || 'N° CFP 00095/MIN-FP/DG-FP/KMG/JPU/2026',
-      topbarTexte: settings?.topbarTexte,
-      contactAdresse: settings?.contactAdresse || 'Kinshasa / Gombe, Av. Kauka (Réf. Maïcha Park), RD Congo',
-      contactEmail: settings?.contactEmail || 'vitaliseup@vitaliseup.org',
-      contactTelephone: settings?.contactTelephone || '+243 843 010 337',
-      contactWhatsapp: settings?.contactWhatsapp || '+243843010337',
-      contactHoraires: settings?.contactHoraires || '07h30 – 16h30',
+      anneeSession: LandingService.SESSION_ADMISSION_YEAR,
+      agrementNumero: settings?.heroNumeroAgrement || undefined,
+      contactAdresse: settings?.contactAdresse || undefined,
+      contactEmail: settings?.contactEmail || undefined,
+      contactTelephone: settings?.contactTelephone || undefined,
+      contactWhatsapp: settings?.contactWhatsapp || undefined,
+      contactHoraires: settings?.contactHoraires || undefined,
       qrOrientationUrl: qrUrl,
       siteUrl: publicSiteUrl,
-      formationsSurMesureTitre: settings?.formationsSurMesureTitre,
-      formationsSurMesureDesc: settings?.formationsSurMesureDescription,
-      poles,
       formations,
-      stats: {
-        laureats: settings?.statsLaureats ?? 200,
-        tauxReussite: settings?.statsTauxReussite ?? 100,
-        filieres: settings?.statsFilieres ?? 15,
-        titresVerif: settings?.statsTitresVerif ?? 100,
-      },
     });
   }
 

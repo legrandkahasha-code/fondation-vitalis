@@ -399,12 +399,27 @@ export interface PublicLandingData {
   campus?: LandingPageCampus[];
   partenaires?: LandingPagePartenaire[];
   categories?: CategorieFormation[];
+  sessionAnnee?: string;
+  formationsTotal?: number;
   formations: Array<{
     id: string;
     titre: string;
-    description: string;
+    code?: string | null;
+    description?: string | null;
+    objectifs?: string | null;
+    duree?: string | null;
+    debouches?: string | null;
+    prerequis?: string | null;
+    badgeTexte?: string | null;
+    aLaUne?: boolean;
+    fraisInscription?: number | string | null;
+    modules?: Array<{ id: string; titre: string }>;
     modulesCount: number;
-    createdAt?: string;
+    categorie?: string | null;
+    categorieOfficielle?: string | null;
+    filiereNom?: string | null;
+    niveauNom?: string | null;
+    imageUrl?: string | null;
   }>;
 }
 

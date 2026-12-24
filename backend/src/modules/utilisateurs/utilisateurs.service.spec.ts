@@ -19,6 +19,7 @@ describe('UtilisateursService (Business Rules)', () => {
     utilisateur: {
       findUnique: jest.fn(),
       create: jest.fn(),
+      update: jest.fn(),
     },
     auditLog: {
       create: jest.fn(),
@@ -32,6 +33,9 @@ describe('UtilisateursService (Business Rules)', () => {
       create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+    },
+    documentDossier: {
+      findUnique: jest.fn(),
     },
   };
 
@@ -48,6 +52,7 @@ describe('UtilisateursService (Business Rules)', () => {
   const mockStorage = {
     uploadFile: jest.fn().mockResolvedValue('/uploads/test.png'),
     deleteFile: jest.fn().mockResolvedValue(true),
+    getPrivateDownload: jest.fn().mockResolvedValue({ kind: 'signed', url: 'https://example.invalid/private' }),
   };
 
   beforeEach(async () => {
@@ -68,6 +73,47 @@ describe('UtilisateursService (Business Rules)', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('Security: establishment object authorization', () => {
+    it('should reject an establishment admin targeting a user outside its establishment', async () => {
+      mockPrisma.utilisateur.findUnique.mockResolvedValue({
+        id: 'uuid-user-2',
+        etablissementId: 'uuid-etab-2',
+        actif: true,
+      });
+
+      await expect(service.setActif(
+        'uuid-user-2',
+        false,
+        'uuid-admin-1',
+        '127.0.0.1',
+        { role: Role.ADMIN_ETABLISSEMENT, etablissementId: 'uuid-etab-1' },
+      )).rejects.toThrow(ForbiddenException);
+
+      expect(mockPrisma.utilisateur.update).not.toHaveBeenCalled();
+    });
+
+    it('should prevent an applicant from downloading another applicant document', async () => {
+      mockPrisma.documentDossier.findUnique.mockResolvedValue({
+        id: 'uuid-doc-1',
+        utilisateurId: 'uuid-user-2',
+        nomFichier: 'piece.pdf',
+        fileUrl: 'private://supabase/vitalis-private/dossiers/piece.pdf',
+      });
+      mockPrisma.utilisateur.findUnique.mockResolvedValue({
+        id: 'uuid-user-2',
+        etablissementId: 'uuid-etab-2',
+      });
+
+      await expect(service.getDocumentDossierDownload('uuid-doc-1', {
+        id: 'uuid-user-1',
+        role: Role.APPRENANT,
+        etablissementId: 'uuid-etab-1',
+      })).rejects.toThrow(ForbiddenException);
+
+      expect(mockStorage.getPrivateDownload).not.toHaveBeenCalled();
+    });
   });
 
   describe('register', () => {

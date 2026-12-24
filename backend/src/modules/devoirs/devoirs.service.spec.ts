@@ -5,7 +5,7 @@ import { StorageService } from '../../common/services/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthorizationService } from '../../common/services/authorization.service';
 import { Role } from '../../common/enums/role.enum';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 describe('DevoirsService - Validation Fullstack & Règles Métier', () => {
   let service: DevoirsService;
@@ -25,11 +25,13 @@ describe('DevoirsService - Validation Fullstack & Règles Métier', () => {
       update: jest.fn(),
       upsert: jest.fn(),
       findMany: jest.fn(),
+      findFirst: jest.fn(),
     },
   };
 
   const mockStorage = {
     uploadFile: jest.fn().mockResolvedValue('https://storage.local/devoirs/copie.pdf'),
+    getPrivateDownload: jest.fn().mockResolvedValue({ kind: 'buffer', body: Buffer.from('test') }),
   };
 
   const mockNotifications = {
@@ -140,6 +142,83 @@ describe('DevoirsService - Validation Fullstack & Règles Métier', () => {
       expect(result[0].nbTotalSoumissions).toBe(3);
       expect(result[0].nbEnAttente).toBe(1);
       expect(result[0].nbNotes).toBe(2);
+    });
+
+    it('remplace les références de fichier par des routes de téléchargement autorisées', async () => {
+      prisma.devoir.findMany.mockResolvedValue([
+        {
+          id: 'devoir-1',
+          titre: 'Devoir',
+          consignes: '',
+          dateLimite: null,
+          moduleId: 'module-1',
+          module: { titre: 'Module', formation: { id: 'formation-1', titre: 'Formation' } },
+          soumissions: [{
+            id: 'submission-1',
+            fileUrl: 'private://supabase/vitalis-private/devoirs/current.pdf',
+            version: 2,
+            historique: [{ version: 1, fileUrl: 'private://supabase/vitalis-private/devoirs/previous.pdf' }],
+            note: null,
+          }],
+        },
+      ]);
+
+      const result = await service.getDevoirsACorriger({ id: 'admin', role: Role.ADMIN_CENTRE });
+
+      expect(result[0].soumissions[0].fileUrl).toBe(
+        '/api/devoirs/devoir-1/soumissions/submission-1/versions/2/download',
+      );
+      expect(result[0].soumissions[0].historique).toContainEqual(expect.objectContaining({
+        fileUrl: '/api/devoirs/devoir-1/soumissions/submission-1/versions/1/download',
+      }));
+      expect(JSON.stringify(result)).not.toContain('private://');
+    });
+  });
+
+  describe('downloadSubmissionFile()', () => {
+    it('prevents an apprenant from downloading another apprenant’s submission', async () => {
+      prisma.soumissionDevoir.findFirst.mockResolvedValue({
+        id: 'submission-1',
+        apprenantId: 'owner-1',
+        fileUrl: 'private://supabase/vitalis-private/devoirs/copie.pdf',
+        version: 1,
+        historique: [],
+      });
+
+      await expect(service.downloadSubmissionFile(
+        'devoir-1',
+        'submission-1',
+        1,
+        { id: 'other-learner', role: Role.APPRENANT },
+      )).rejects.toThrow(NotFoundException);
+      expect(mockStorage.getPrivateDownload).not.toHaveBeenCalled();
+    });
+
+    it('downloads only the requested version after checking devoir access', async () => {
+      prisma.soumissionDevoir.findFirst.mockResolvedValue({
+        id: 'submission-1',
+        apprenantId: 'learner-1',
+        fileUrl: 'private://supabase/vitalis-private/devoirs/current.pdf',
+        version: 2,
+        historique: [{ version: 1, fileUrl: 'private://supabase/vitalis-private/devoirs/previous.pdf' }],
+      });
+
+      const result = await service.downloadSubmissionFile(
+        'devoir-1',
+        'submission-1',
+        1,
+        { id: 'learner-1', role: Role.APPRENANT },
+      );
+
+      expect(authz.canAccessDevoir).toHaveBeenCalledWith(
+        { id: 'learner-1', role: Role.APPRENANT },
+        'devoir-1',
+        expect.any(String),
+      );
+      expect(mockStorage.getPrivateDownload).toHaveBeenCalledWith(
+        'private://supabase/vitalis-private/devoirs/previous.pdf',
+      );
+      expect(result.filename).toBe('previous.pdf');
     });
   });
 

@@ -894,10 +894,6 @@ export class ApprenantService {
     const formData = new FormData();
     formData.append('file', file);
     return this.http.post<any>(`${this.apiUrl}/devoirs/${devoirId}/deposer`, formData).pipe(
-      map((res) => ({
-        ...res,
-        fileUrl: res.fileUrl ? this.resolveFileUrl(res.fileUrl) : null,
-      })),
       tap((res) => {
         this.liveUpdates$.next({
           type: 'DEVOIR_DEPOSE',
@@ -914,17 +910,6 @@ export class ApprenantService {
    */
   getAllDevoirs(): Observable<any[]> {
     return this.http.get<any[]>(`${this.apiUrl}/devoirs`).pipe(
-      map((list) =>
-        list.map((d) => ({
-          ...d,
-          soumission: d.soumission
-            ? {
-                ...d.soumission,
-                fileUrl: d.soumission.fileUrl ? this.resolveFileUrl(d.soumission.fileUrl) : null,
-              }
-            : null,
-        }))
-      ),
       tap((data) => this.setLocal(this.CACHE_KEYS.DEVOIRS, data)),
       shareReplay(1),
     );
@@ -940,27 +925,21 @@ export class ApprenantService {
     );
   }
 
-  /**
-   * Résout les URLs de fichiers locaux (/uploads/...) vers le backend NestJS.
-   * En mode local, les fichiers sont servis par NestJS, pas Angular.
-   */
+  /** Resolves protected API and legacy local-storage paths to the backend. */
   private resolveFileUrl(url: string): string {
-    if (url && url.startsWith('/uploads/')) {
-      // Mode stockage local : préfixer avec l'URL de base du backend
-      const backendBase = environment.apiUrl.replace('/api', '');
+    if (url && (url.startsWith('/api/') || url.startsWith('/uploads/'))) {
+      const backendBase = environment.apiUrl.replace(/\/api\/?$/, '');
       return `${backendBase}${url}`;
     }
-    return url; // URL S3 absolue : inchangée
+    return url;
+  }
+
+  downloadProtectedFile(url: string): Observable<Blob> {
+    return this.http.get(this.resolveFileUrl(url), { responseType: 'blob' });
   }
 
   getCertificats(): Observable<ApprenantCertificat[]> {
     return this.http.get<ApprenantCertificat[]>(`${this.apiUrl}/certificats`).pipe(
-      map((data) =>
-        data.map((c) => ({
-          ...c,
-          urlPdfS3: this.resolveFileUrl(c.urlPdfS3),
-        }))
-      ),
       tap((data) => this.setLocal(this.CACHE_KEYS.CERTIFICATS, data)),
       shareReplay(1),
     );
@@ -1027,13 +1006,6 @@ export class ApprenantService {
    */
   getDossier(): Observable<ApprenantDossierData> {
     return this.http.get<ApprenantDossierData>(`${this.apiUrl}/dossier`).pipe(
-      map((res) => ({
-        ...res,
-        documents: (res.documents || []).map((d) => ({
-          ...d,
-          fileUrl: d.fileUrl ? this.resolveFileUrl(d.fileUrl) : null,
-        })),
-      })),
       tap((data) => this.setLocal(this.CACHE_KEYS.DOSSIER, data)),
       shareReplay(1),
     );

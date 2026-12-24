@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
+import { Title, Meta } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 @Component({
@@ -6,8 +7,8 @@ import { RouterLink } from '@angular/router';
   standalone: true,
   imports: [RouterLink],
   template: `
-    <div class="min-h-screen flex flex-col bg-[#F5F6F7] text-[#1B1D1F]">
-      <header class="bg-[#124F80] text-white border-b-4 border-[#C8902A]">
+    <div class="vitalis-public-page min-h-screen flex flex-col bg-[#F5F6F7] text-[#1B1D1F]">
+      <header class="bg-[#124F80] text-white border-b-4 border-[#F0791E]">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
           <a routerLink="/" class="flex items-center gap-3 text-white hover:text-white">
             <img src="assets/logo-vitalis.png" alt="Vitalis Center EUP" class="h-10 w-auto object-contain bg-white p-1 rounded" />
@@ -22,7 +23,7 @@ import { RouterLink } from '@angular/router';
       <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <div class="bg-white border border-[#D7DBDE] rounded-md p-6 sm:p-10 space-y-8 shadow-xs">
           <div>
-            <p class="text-xs font-bold uppercase tracking-widest text-[#1C75BC] mb-2">Protection des données</p>
+            <p class="text-xs font-bold uppercase tracking-widest text-[#124F80] mb-2">Protection des données</p>
             <h1 class="text-2xl sm:text-3xl font-bold text-[#124F80] font-display">Politique de confidentialité</h1>
             <div class="barre mt-3"></div>
           </div>
@@ -57,7 +58,7 @@ import { RouterLink } from '@angular/router';
             <h2 class="text-lg font-bold text-[#124F80]">4. Vos droits</h2>
             <p>
               Vous disposez d’un droit d’accès, de rectification, de portabilité et d’effacement (anonymisation) de vos données personnelles. Les utilisateurs disposant d’un compte peuvent exercer ces droits depuis leur espace ou en écrivant à
-              <a href="mailto:contact@vitaliseup.org" class="text-[#1C75BC] underline font-semibold">contact@vitaliseup.org</a>.
+              <a href="mailto:contact@vitaliseup.org" class="text-[#124F80] underline font-semibold">contact@vitaliseup.org</a>.
             </p>
           </section>
         </div>
@@ -65,9 +66,19 @@ import { RouterLink } from '@angular/router';
 
       <footer class="bg-white border-t border-[#D7DBDE] py-5 px-4 text-center text-xs text-[#4B5157]">
         © 2026 Vitalis Center EUP — Tous droits réservés ·
-        <a routerLink="/mentions-legales" class="text-[#1C75BC] hover:underline">Mentions légales</a>
+        <a routerLink="/mentions-legales" class="text-[#124F80] hover:underline">Mentions légales</a>
       </footer>
     </div>
   `,
 })
-export class ConfidentialiteComponent {}
+export class ConfidentialiteComponent implements OnInit {
+  constructor(private title: Title, private meta: Meta) {}
+
+  ngOnInit(): void {
+    this.title.setTitle('Politique de confidentialité — Vitalis Center EUP');
+    this.meta.updateTag({
+      name: 'description',
+      content: 'Politique de confidentialité et protection des données personnelles des candidats et apprenants de Vitalis Center EUP.',
+    });
+  }
+}

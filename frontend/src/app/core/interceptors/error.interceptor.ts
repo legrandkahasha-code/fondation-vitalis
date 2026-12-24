@@ -3,6 +3,7 @@ import { HttpInterceptorFn, HttpErrorResponse, HttpRequest, HttpHandlerFn } from
 import { Router } from '@angular/router';
 import { BehaviorSubject, catchError, filter, switchMap, take, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { isApiRequest } from './is-api-request';
 
 let isRefreshing = false;
 const refreshTokenSubject = new BehaviorSubject<string | null>(null);
@@ -13,6 +14,7 @@ export const errorInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, n
 
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
+      if (!isApiRequest(req.urlWithParams)) return throwError(() => err);
       const isLoginOrRegister = req.url.includes('/login') || req.url.includes('/register') || req.url.includes('/refresh');
 
       if (err.status === 401 && !isLoginOrRegister && !req.url.includes('/landing/public')) {

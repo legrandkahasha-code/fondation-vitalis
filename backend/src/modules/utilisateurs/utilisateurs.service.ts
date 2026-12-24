@@ -9,12 +9,23 @@ import { Role } from '../../common/enums/role.enum';
 import { addDays } from 'date-fns';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { StorageService } from '../../common/services/storage.service';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 
 @Injectable()
 export class UtilisateursService {
   private readonly logger = new Logger(UtilisateursService.name);
   private static failedAttempts = new Map<string, { count: number; lockedUntil?: Date }>();
+
+  private generateTemporaryPassword(): string {
+    return `${randomBytes(18).toString('base64url')}Aa1!`;
+  }
+
+  private assertTargetInActorEstablishment(actor: any, target: { etablissementId: string | null }): void {
+    if (actor?.role === Role.ADMIN_CENTRE) return;
+    if (!actor?.etablissementId || !target.etablissementId || actor.etablissementId !== target.etablissementId) {
+      throw new ForbiddenException('Accès interdit : utilisateur hors de votre établissement.');
+    }
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -424,7 +435,7 @@ export class UtilisateursService {
     });
   }
 
-  async setActif(userId: string, actif: boolean, auteurId: string, ipAdresse: string) {
+  async setActif(userId: string, actif: boolean, auteurId: string, ipAdresse: string, actor?: any) {
     // Vérifier si l'utilisateur existe
     const targetUser = await this.prisma.utilisateur.findUnique({
       where: { id: userId },
@@ -432,6 +443,7 @@ export class UtilisateursService {
     if (!targetUser) {
       throw new NotFoundException('Utilisateur introuvable.');
     }
+    this.assertTargetInActorEstablishment(actor, targetUser);
 
     // Mettre à jour le statut actif
     await this.prisma.utilisateur.update({
@@ -640,7 +652,7 @@ export class UtilisateursService {
    * - Personnel Technique / Formateur : modules dispensés, séances, notes
    * - Personnel Administratif : établissement rattaché, habilitations, logs d'audit
    */
-  async getDossierUtilisateur(id: string) {
+  async getDossierUtilisateur(id: string, actor?: any) {
     const user = await this.prisma.utilisateur.findUnique({
       where: { id },
       include: {
@@ -702,6 +714,7 @@ export class UtilisateursService {
     if (!user) {
       throw new NotFoundException('Dossier utilisateur introuvable.');
     }
+    this.assertTargetInActorEstablishment(actor, user);
 
     const { password, ...safeUser } = user;
 
@@ -709,9 +722,19 @@ export class UtilisateursService {
     const emailNorm = user.email.toLowerCase().trim();
     const attempts = await this.getFailedAttempts(emailNorm);
     const estVerrouille = !!(attempts?.lockedUntil && new Date(attempts.lockedUntil) > new Date());
+    const safeProfile = safeUser.apprenantProfile
+      ? {
+          ...safeUser.apprenantProfile,
+          candidatures: safeUser.apprenantProfile.candidatures?.map((candidature: any) => ({
+            ...candidature,
+            pieces: candidature.pieces?.map(({ fileUrl, ...piece }: any) => piece),
+          })),
+        }
+      : safeUser.apprenantProfile;
 
     return {
       ...safeUser,
+      apprenantProfile: safeProfile,
       securite: {
         estVerrouille,
         tentativesEchouees: attempts?.count || 0,
@@ -729,7 +752,12 @@ export class UtilisateursService {
       throw new NotFoundException('Utilisateur introuvable.');
     }
 
-    const passwordToSet = nouveauMotDePasse && nouveauMotDePasse.length >= 8 ? nouveauMotDePasse : 'Vitalis2026!';
+    const passwordToSet = nouveauMotDePasse?.trim()
+      ? nouveauMotDePasse.trim()
+      : this.generateTemporaryPassword();
+    if (passwordToSet.length < 12) {
+      throw new BadRequestException('Le mot de passe temporaire doit contenir au moins 12 caractères.');
+    }
     const hashedPassword = await bcrypt.hash(passwordToSet, 12);
 
     await this.prisma.utilisateur.update({
@@ -765,7 +793,7 @@ export class UtilisateursService {
 
     return {
       success: true,
-      message: `Mot de passe réinitialisé avec succès. Nouveau mot de passe temporaire : ${passwordToSet}`,
+      message: 'Mot de passe réinitialisé. Transmettez le mot de passe temporaire à l’utilisateur par un canal sûr, puis demandez-lui de le changer.',
       motDePasseTemporaire: passwordToSet,
     };
   }
@@ -816,14 +844,41 @@ export class UtilisateursService {
   /**
    * Lister les documents du dossier d'un utilisateur
    */
-  async getDocumentsDossier(userId: string) {
+  async getDocumentsDossier(userId: string, actor?: any) {
     const user = await this.prisma.utilisateur.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
-    return this.prisma.documentDossier.findMany({
+    this.assertTargetInActorEstablishment(actor, user);
+    const documents = await this.prisma.documentDossier.findMany({
       where: { utilisateurId: userId },
       include: { ajoutePar: { select: { id: true, nom: true, prenom: true, role: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    return documents.map(({ fileUrl, ...document }) => document);
+  }
+
+  async getDocumentDossierDownload(docId: string, actor: any) {
+    const document = await this.prisma.documentDossier.findUnique({
+      where: { id: docId },
+    });
+    if (!document) throw new NotFoundException('Document introuvable.');
+
+    const target = await this.prisma.utilisateur.findUnique({
+      where: { id: document.utilisateurId },
+    });
+    if (!target) throw new NotFoundException('Utilisateur introuvable.');
+
+    if (actor?.role !== Role.ADMIN_CENTRE) {
+      if (actor?.role === Role.APPRENANT) {
+        if (actor.id !== target.id) throw new ForbiddenException('Accès interdit.');
+      } else {
+        this.assertTargetInActorEstablishment(actor, target);
+      }
+    }
+
+    return {
+      filename: document.nomFichier,
+      ...(await this.storage.getPrivateDownload(document.fileUrl)),
+    };
   }
 
   /**
@@ -837,10 +892,12 @@ export class UtilisateursService {
     commentaire: string | undefined,
     auteurId: string,
     ipAdresse: string = '0.0.0.0',
+    actor?: any,
   ) {
     if (!file) throw new BadRequestException('Aucun fichier fourni.');
     const user = await this.prisma.utilisateur.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
+    this.assertTargetInActorEstablishment(actor, user);
 
     const fileUrl = await this.storage.uploadFile(
       file.buffer,
@@ -883,15 +940,19 @@ export class UtilisateursService {
       data: { docId: doc.id, titre, typeDocument },
     });
 
-    return { success: true, document: doc };
+    const { fileUrl: _fileUrl, ...safeDocument } = doc;
+    return { success: true, document: safeDocument };
   }
 
   /**
    * Supprimer un document du dossier
    */
-  async adminSupprimerDocumentDossier(docId: string, auteurId: string) {
+  async adminSupprimerDocumentDossier(docId: string, auteurId: string, actor?: any) {
     const doc = await this.prisma.documentDossier.findUnique({ where: { id: docId } });
     if (!doc) throw new NotFoundException('Document introuvable.');
+    const target = await this.prisma.utilisateur.findUnique({ where: { id: doc.utilisateurId } });
+    if (!target) throw new NotFoundException('Utilisateur introuvable.');
+    this.assertTargetInActorEstablishment(actor, target);
     await this.prisma.documentDossier.delete({ where: { id: docId } });
 
     // Notifier suppression temps réel
@@ -920,9 +981,11 @@ export class UtilisateursService {
     dto: CreerDemandeRegularisationDto,
     auteurId: string,
     ipAdresse: string = '0.0.0.0',
+    actor?: any,
   ) {
     const user = await this.prisma.utilisateur.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
+    this.assertTargetInActorEstablishment(actor, user);
 
     const dateLimite = new Date(dto.dateLimite);
     if (isNaN(dateLimite.getTime())) {
@@ -972,9 +1035,10 @@ export class UtilisateursService {
   /**
    * Lister les demandes de régularisation d'un utilisateur
    */
-  async getDemandesRegularisation(userId: string) {
+  async getDemandesRegularisation(userId: string, actor?: any) {
     const user = await this.prisma.utilisateur.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
+    this.assertTargetInActorEstablishment(actor, user);
     return this.prisma.demandeRegularisation.findMany({
       where: { utilisateurId: userId },
       include: { auteur: { select: { id: true, nom: true, prenom: true, role: true } } },
@@ -990,11 +1054,15 @@ export class UtilisateursService {
     dto: DecisionRegularisationDto,
     auteurId: string,
     ipAdresse: string = '0.0.0.0',
+    actor?: any,
   ) {
     const demande = await this.prisma.demandeRegularisation.findUnique({
       where: { id: demandeId },
     });
     if (!demande) throw new NotFoundException('Demande de régularisation introuvable.');
+    const target = await this.prisma.utilisateur.findUnique({ where: { id: demande.utilisateurId } });
+    if (!target) throw new NotFoundException('Utilisateur introuvable.');
+    this.assertTargetInActorEstablishment(actor, target);
 
     const updated = await this.prisma.demandeRegularisation.update({
       where: { id: demandeId },

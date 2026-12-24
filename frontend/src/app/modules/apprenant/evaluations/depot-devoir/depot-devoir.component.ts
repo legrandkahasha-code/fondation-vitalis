@@ -496,16 +496,16 @@ type EvaluationTab = 'DEVOIRS' | 'QUIZ';
                           </svg>
                           <span>Aperçu intégré</span>
                         </button>
-                        <a
-                          [href]="selectedDevoir.soumission.fileUrl"
-                          target="_blank"
+                        <button
+                          type="button"
+                          (click)="downloadFile(selectedDevoir.soumission.fileUrl, selectedDevoir.titre)"
                           class="px-3.5 py-2 bg-white hover:bg-[#F5F6F7] border border-[#276B44] rounded-xs text-xs font-bold text-[#276B44] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                         >
                           <svg class="w-3.5 h-3.5 text-[#276B44]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                           </svg>
                           <span>Télécharger</span>
-                        </a>
+                        </button>
                       </div>
                     </div>
 
@@ -551,9 +551,9 @@ type EvaluationTab = 'DEVOIRS' | 'QUIZ';
                                   >
                                     Aperçu
                                   </button>
-                                  <a [href]="h.fileUrl" target="_blank" class="text-[11px] font-bold text-[#4B5157] hover:underline">
+                                  <button type="button" (click)="downloadFile(h.fileUrl, selectedDevoir.titre + ' (v' + h.version + ')')" class="text-[11px] font-bold text-[#4B5157] hover:underline cursor-pointer">
                                     Télécharger
-                                  </a>
+                                  </button>
                                 </div>
                               </div>
                             }
@@ -597,16 +597,16 @@ type EvaluationTab = 'DEVOIRS' | 'QUIZ';
                           </svg>
                           <span>Aperçu intégré</span>
                         </button>
-                        <a
-                          [href]="selectedDevoir.soumission.fileUrl"
-                          target="_blank"
+                        <button
+                          type="button"
+                          (click)="downloadFile(selectedDevoir.soumission.fileUrl, selectedDevoir.titre)"
                           class="px-3.5 py-1.5 bg-white hover:bg-[#F5F6F7] border border-[#1C75BC] rounded-xs text-xs font-bold text-[#1C75BC] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                         >
                           <svg class="w-3.5 h-3.5 text-[#1C75BC]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                           </svg>
                           <span>Télécharger</span>
-                        </a>
+                        </button>
                       </div>
                     </div>
                     <p class="text-xs text-[#4B5157] leading-relaxed">
@@ -643,9 +643,9 @@ type EvaluationTab = 'DEVOIRS' | 'QUIZ';
                                   >
                                     Aperçu
                                   </button>
-                                  <a [href]="h.fileUrl" target="_blank" class="text-[11px] font-bold text-[#4B5157] hover:underline">
+                                  <button type="button" (click)="downloadFile(h.fileUrl, selectedDevoir.titre + ' (v' + h.version + ')')" class="text-[11px] font-bold text-[#4B5157] hover:underline cursor-pointer">
                                     Télécharger
-                                  </a>
+                                  </button>
                                 </div>
                               </div>
                             }
@@ -1020,6 +1020,7 @@ export class DepotDevoirComponent implements OnInit, OnDestroy {
   previewFileUrl: string | null = null;
   previewFileName: string | null = null;
   safePreviewUrl: SafeResourceUrl | null = null;
+  private previewMimeType: string | null = null;
 
   // Filtres & Recherche Devoirs
   filterStatus: DevoirFilterStatus = 'TOUS';
@@ -1051,23 +1052,68 @@ export class DepotDevoirComponent implements OnInit, OnDestroy {
 
   openFilePreview(url: string, fileName?: string): void {
     if (!url) return;
-    this.previewFileUrl = url;
-    this.previewFileName = fileName || 'Fichier déposé';
-    this.safePreviewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(url);
+    if (!url.startsWith('/api/devoirs/')) {
+      this.toast.error('Ce document doit être rechargé depuis votre espace sécurisé.');
+      return;
+    }
+    this.apprenantService.downloadProtectedFile(url).subscribe({
+      next: (blob) => {
+        this.releasePreviewUrl();
+        this.previewFileUrl = window.URL.createObjectURL(blob);
+        this.previewMimeType = blob.type;
+        this.previewFileName = fileName || 'Fichier déposé';
+        this.safePreviewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.previewFileUrl);
+      },
+      error: () => this.toast.error('Impossible de charger ce document.'),
+    });
+  }
+
+  downloadFile(url: string, fileName: string): void {
+    if (!url || !url.startsWith('/api/devoirs/')) {
+      this.toast.error('Ce document doit être rechargé depuis votre espace sécurisé.');
+      return;
+    }
+    this.apprenantService.downloadProtectedFile(url).subscribe({
+      next: (blob) => {
+        const blobUrl = window.URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = blobUrl;
+        const extension = blob.type === 'application/pdf' ? '.pdf'
+          : blob.type === 'image/jpeg' ? '.jpg'
+          : blob.type === 'image/png' ? '.png'
+          : blob.type === 'image/webp' ? '.webp'
+          : '';
+        anchor.download = `${fileName || 'soumission'}${/\.[a-z0-9]+$/i.test(fileName) ? '' : extension}`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
+      },
+      error: () => this.toast.error('Impossible de télécharger ce document.'),
+    });
+  }
+
+  private releasePreviewUrl(): void {
+    if (this.previewFileUrl?.startsWith('blob:')) {
+      window.URL.revokeObjectURL(this.previewFileUrl);
+    }
   }
 
   closePreview(): void {
+    this.releasePreviewUrl();
     this.previewFileUrl = null;
     this.previewFileName = null;
     this.safePreviewUrl = null;
+    this.previewMimeType = null;
   }
 
   isPdf(url: string | null): boolean {
-    return !!url && url.toLowerCase().includes('.pdf');
+    return this.previewMimeType === 'application/pdf' || (!!url && url.toLowerCase().includes('.pdf'));
   }
 
   isImage(url: string | null): boolean {
-    return !!url && /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(url.toLowerCase());
+    return !!this.previewMimeType?.startsWith('image/') ||
+      (!!url && /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(url.toLowerCase()));
   }
 
   ngOnInit() {
@@ -1205,6 +1251,7 @@ export class DepotDevoirComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.releasePreviewUrl();
     this.liveSub?.unsubscribe();
     this.bootstrapSub?.unsubscribe();
   }

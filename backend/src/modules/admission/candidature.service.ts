@@ -78,6 +78,20 @@ export class CandidatureService implements OnModuleInit {
     return this.prisma.parametresReseau.findFirst();
   }
 
+  private pieceDownloadPath(candidatureId: string, pieceId: string): string {
+    return `/api/candidatures/${candidatureId}/pieces/${pieceId}/download`;
+  }
+
+  private withPrivatePieceLinks<T extends { id: string; pieces?: Array<{ id: string; fileUrl: string }> }>(candidature: T): T {
+    return {
+      ...candidature,
+      pieces: candidature.pieces?.map((piece) => ({
+        ...piece,
+        fileUrl: this.pieceDownloadPath(candidature.id, piece.id),
+      })),
+    };
+  }
+
   async listMine(user: any) {
     const profile = await this.requireProfile(user);
     const list = await this.prisma.candidature.findMany({
@@ -96,7 +110,7 @@ export class CandidatureService implements OnModuleInit {
       orderBy: { createdAt: 'desc' },
     });
 
-    return list.map((c) => ({
+    return list.map((c) => this.withPrivatePieceLinks({
       ...c,
       historique: c.historique?.map((h) => ({
         ...h,
@@ -124,13 +138,13 @@ export class CandidatureService implements OnModuleInit {
     });
     if (!c) throw new NotFoundException('Candidature introuvable.');
     await this.assertReadAccess(c, user);
-    return {
+    return this.withPrivatePieceLinks({
       ...c,
       historique: c.historique?.map((h) => ({
         ...h,
         id: h.id ? h.id.toString() : undefined,
       })),
-    };
+    });
   }
 
   private async assertReadAccess(c: { apprenant: { utilisateurId: string | null }; session: { etablissementId: string } }, user: any) {
@@ -480,7 +494,7 @@ export class CandidatureService implements OnModuleInit {
       orderBy: [{ createdAt: 'desc' }],
     });
 
-    return candidatures.map((c) => ({
+    return candidatures.map((c) => this.withPrivatePieceLinks({
       ...c,
       historique: c.historique?.map((h) => ({
         ...h,
@@ -510,7 +524,7 @@ export class CandidatureService implements OnModuleInit {
       orderBy: [{ statut: 'asc' }, { dateSoumission: 'asc' }],
     });
 
-    return candidatures.map((c) => ({
+    return candidatures.map((c) => this.withPrivatePieceLinks({
       ...c,
       historique: c.historique?.map((h) => ({
         ...h,
@@ -527,9 +541,22 @@ export class CandidatureService implements OnModuleInit {
     }
     if (!file) throw new BadRequestException('Fichier requis.');
     const url = await this.storage.uploadFile(file.buffer, file.originalname, file.mimetype, 'candidatures');
-    return this.prisma.pieceCandidature.create({
+    const piece = await this.prisma.pieceCandidature.create({
       data: { candidatureId: c.id, type, fileUrl: url, nomFichier: file.originalname },
     });
+    return { ...piece, fileUrl: this.pieceDownloadPath(c.id, piece.id) };
+  }
+
+  async downloadPiece(candidatureId: string, pieceId: string, user: any) {
+    await this.findOne(candidatureId, user);
+    const piece = await this.prisma.pieceCandidature.findFirst({
+      where: { id: pieceId, candidatureId },
+    });
+    if (!piece) throw new NotFoundException('Pièce de candidature introuvable.');
+    return {
+      filename: piece.nomFichier,
+      ...(await this.storage.getPrivateDownload(piece.fileUrl)),
+    };
   }
 
   async deletePiece(candidatureId: string, pieceId: string, user: any) {

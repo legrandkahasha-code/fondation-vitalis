@@ -7,7 +7,6 @@ import { NotificationsService } from '../../../core/services/notifications.servi
 import { ToastService } from '../../../core/services/toast.service';
 import { FormateurBootstrapService } from '../../../core/services/formateur-bootstrap.service';
 import { MainLayoutComponent } from '../../../shared/layout/main-layout.component';
-import { environment } from '../../../../environments/environment';
 
 type FilterType = 'TOUS' | 'A_CORRIGER' | 'NOTES';
 
@@ -254,10 +253,9 @@ type FilterType = 'TOUS' | 'A_CORRIGER' | 'NOTES';
                       }
 
                       <!-- Télécharger la copie -->
-                      <a
-                        [href]="resolveFileUrl(s.fileUrl)"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        (click)="downloadSubmission(s.fileUrl)"
                         class="px-3 py-1.5 rounded-xs bg-[#E7F1FA] hover:bg-[#1C75BC] text-[#1C75BC] hover:text-white border border-[#1C75BC] text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                         title="Ouvrir le fichier soumis par l'apprenant"
                       >
@@ -265,7 +263,7 @@ type FilterType = 'TOUS' | 'A_CORRIGER' | 'NOTES';
                           <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                         </svg>
                         <span>Télécharger la copie</span>
-                      </a>
+                      </button>
                     </div>
                   </div>
 
@@ -499,11 +497,29 @@ export class DevoirsNoterComponent implements OnInit, OnDestroy {
     return new Date(dateStr) < new Date();
   }
 
-  resolveFileUrl(url: string): string {
-    if (!url) return '#';
-    if (url.startsWith('http')) return url;
-    const base = environment.apiUrl.replace('/api', '');
-    return `${base}${url}`;
+  downloadSubmission(url: string): void {
+    if (!url || !url.startsWith('/api/devoirs/')) {
+      this.toast.error('Cette copie doit être rechargée depuis l’espace sécurisé.');
+      return;
+    }
+    this.devoirsService.downloadProtectedFile(url).subscribe({
+      next: (blob) => {
+        const blobUrl = window.URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = blobUrl;
+        const extension = blob.type === 'application/pdf' ? '.pdf'
+          : blob.type === 'image/jpeg' ? '.jpg'
+          : blob.type === 'image/png' ? '.png'
+          : blob.type === 'image/webp' ? '.webp'
+          : '';
+        anchor.download = `copie-apprenant${extension}`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
+      },
+      error: () => this.toast.error('Impossible de télécharger cette copie.'),
+    });
   }
 
   noter(s: SoumissionDevoir): void {

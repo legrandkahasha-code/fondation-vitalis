@@ -92,6 +92,11 @@ export class DevoirsService {
     return this.http.get<Devoir>(`${this.url}/${id}`);
   }
 
+  downloadProtectedFile(url: string): Observable<Blob> {
+    const backendBase = environment.apiUrl.replace(/\/api\/?$/, '');
+    return this.http.get(`${backendBase}${url}`, { responseType: 'blob' });
+  }
+
   create(moduleId: string, data: { titre: string; consignes?: string; dateLimite?: string; criteresEvaluation?: any }): Observable<Devoir> {
     return this.http.post<Devoir>(`${this.url}/module/${moduleId}`, data);
   }

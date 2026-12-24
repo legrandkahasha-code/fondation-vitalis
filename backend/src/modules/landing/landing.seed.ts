@@ -10,7 +10,7 @@ export function buildDefaultLandingSettings(defaultWhatsappMessage: string) {
     heroBadge1Texte: '94% Insertion Professionnelle',
     heroBadge2Texte: 'Agrément Officiel RDC',
     heroBadge3Texte: 'Certificats Infalsifiables',
-    heroCtaTexte: 'Postuler pour la Session 2026',
+    heroCtaTexte: 'Postuler pour la Session 2027',
     heroCtaLien: '#formulaire-orientation',
     heroCtaSecondaireTexte: 'Télécharger la Brochure (PDF)',
     heroCtaSecondaireLien: 'action:brochure',
@@ -23,7 +23,7 @@ export function buildDefaultLandingSettings(defaultWhatsappMessage: string) {
     statsFilieres: 15,
     statsTitresVerif: 100,
     ctaTitre: 'Prêt à développer des compétences certifiées ?',
-    ctaSousTitre: 'Les inscriptions pour la session 2026 sont actuellement ouvertes.',
+    ctaSousTitre: 'Les inscriptions pour la session 2027 sont actuellement ouvertes.',
     formationsSurMesureTitre: 'Formations intra-entreprise & sur mesure',
     formationsSurMesureDescription:
       'Nous concevons des programmes spécialisés pour les ministères et entreprises publiques et privées.',
@@ -58,14 +58,14 @@ export function buildDefaultLandingSettings(defaultWhatsappMessage: string) {
     socialYoutube: null,
     mapEmbedUrl:
       'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3978.8!2d15.3!3d-4.3!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zNMKwMTgnMDAuMCJTIDE1wrAxOCcwMC4wIkU!5e0!3m2!1sfr!2scd!4v1',
-    liveActivityTexte: "Session d'admission 2026 en cours · 15 filières d'excellence ouvertes",
+    liveActivityTexte: "Inscriptions en cours pour la session 2027",
     footerDescription:
       "Vitalis Center EUP (Établissement d'Utilité Publique) · Centre de formation professionnelle et technique agréé par le Ministère de la Formation Professionnelle de la RDC.",
     footerTutelleTexte:
       'Supervision institutionnelle et contrôle de conformité des attestations et certifications nationales.',
     footerCopyright: '© 2026 Vitalis Center EUP. Tous droits réservés.',
     footerBarreTexte:
-      "Vitalis Center (EUP — Établissement d'Utilité Publique) · Système de gestion et certification de la formation professionnelle · Édition 2026",
+      "Vitalis Center (EUP — Établissement d'Utilité Publique) · Système de gestion et certification de la formation professionnelle · Édition 2027",
   };
 }
 

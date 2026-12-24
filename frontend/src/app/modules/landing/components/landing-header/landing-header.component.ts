@@ -27,11 +27,9 @@ export class LandingHeaderComponent {
   mobileMenuOpen = false;
 
   readonly navLinks = [
-    { href: '#accueil', label: 'Accueil' },
     { href: '#formations', label: 'Formations' },
     { href: '#admission', label: 'Admission' },
-    { href: '#verifier', label: 'Vérification' },
-    { href: '#faq', label: 'FAQ' },
+    { href: '#verifier', label: 'Vérifier un titre' },
     { href: '#contact', label: 'Contact' },
   ];
 

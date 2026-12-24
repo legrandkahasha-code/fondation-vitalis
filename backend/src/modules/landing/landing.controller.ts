@@ -65,7 +65,7 @@ function actualiteMediaFilter(
 ) {
   if (!ACTUALITE_MEDIA_MIME_TYPES.includes(file.mimetype)) {
     return callback(
-      new Error('Type de fichier non supporté. Formats acceptés : JPG, PNG, WebP, GIF, SVG, MP4, WebM, MOV.'),
+      new Error('Type de fichier non supporté. Formats acceptés : JPG, PNG, WebP, GIF, MP4, WebM, MOV.'),
       false,
     );
   }
@@ -124,7 +124,10 @@ export class LandingController {
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Length', pdfBuffer.length);
-    res.setHeader('Content-Disposition', 'attachment; filename="Brochure-Officielle-Formations-2026-Vitalis-Center.pdf"');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="Brochure-Officielle-Formations-${LandingService.SESSION_ADMISSION_YEAR}-Vitalis-Center.pdf"`,
+    );
     res.setHeader('Cache-Control', 'public, max-age=60');
     return res.end(pdfBuffer);
   }

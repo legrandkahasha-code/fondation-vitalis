@@ -44,6 +44,10 @@ export class ApprenantService {
     ApprenantCache.invalidateParUtilisateur(userId);
   }
 
+  private devoirSubmissionDownloadUrl(devoirId: string, submissionId: string, version: number): string {
+    return `/api/devoirs/${devoirId}/soumissions/${submissionId}/versions/${version}/download`;
+  }
+
   /**
    * Vérifie que l'utilisateur a le rôle APPRENANT
    */
@@ -1244,7 +1248,7 @@ export class ApprenantService {
             id: existingCert.id,
             numeroSerie: existingCert.numeroSerie,
             dateEmission: existingCert.dateEmission,
-            urlPdfS3: existingCert.urlPdfS3,
+            urlPdfS3: `/api/apprenant/certificats/${existingCert.id}/download`,
           }
         : null,
     };
@@ -1651,7 +1655,7 @@ export class ApprenantService {
     });
 
     // Enregistrer également dans DocumentDossier pour le dossier administratif
-    await this.prisma.documentDossier.create({
+    const dossierDocument = await this.prisma.documentDossier.create({
       data: {
         utilisateurId: user.id,
         titre: 'Photo d\'identité officielle (e-Badge)',
@@ -1663,7 +1667,6 @@ export class ApprenantService {
         ajouteParId: user.id,
       },
     });
-
     this.invalidateUserCache(user.id);
 
     return {
@@ -1949,9 +1952,14 @@ export class ApprenantService {
       success: true,
       soumissionId: soumission.id,
       devoirId,
-      fileUrl: soumission.fileUrl,
+      fileUrl: this.devoirSubmissionDownloadUrl(devoirId, soumission.id, soumission.version || 1),
       version: soumission.version,
-      historique: soumission.historique,
+      historique: Array.isArray(soumission.historique)
+        ? soumission.historique.map((entry: any) => ({
+            ...entry,
+            fileUrl: this.devoirSubmissionDownloadUrl(devoirId, soumission.id, Number(entry.version)),
+          }))
+        : [],
       dateDepot: soumission.dateDepot,
     };
   }
@@ -1986,7 +1994,7 @@ export class ApprenantService {
       hashVerification: c.hashVerification,
       moyenneGenerale: Number(c.moyenneGenerale),
       dateEmission: c.dateEmission,
-      urlPdfS3: c.urlPdfS3,
+      urlPdfS3: `/api/apprenant/certificats/${c.id}/download`,
       formation: c.formation,
     }));
 
@@ -2060,9 +2068,14 @@ export class ApprenantService {
         soumission: soumission
           ? {
               id: soumission.id,
-              fileUrl: soumission.fileUrl,
+              fileUrl: this.devoirSubmissionDownloadUrl(d.id, soumission.id, soumission.version || 1),
               version: soumission.version || 1,
-              historique: soumission.historique || [],
+              historique: Array.isArray(soumission.historique)
+                ? (soumission.historique as any[]).map((entry) => ({
+                    ...entry,
+                    fileUrl: this.devoirSubmissionDownloadUrl(d.id, soumission.id, Number(entry.version)),
+                  }))
+                : [],
               note: soumission.note !== null ? Number(soumission.note) : null,
               commentaire: soumission.commentaire,
               dateDepot: soumission.dateDepot,
@@ -2298,6 +2311,7 @@ export class ApprenantService {
 
     let fileUrl: string | null = null;
     let nomFichier = '';
+    let dossierDocumentId: string | null = null;
     if (file) {
       fileUrl = await this.storage.uploadFile(
         file.buffer,
@@ -2308,7 +2322,7 @@ export class ApprenantService {
       nomFichier = file.originalname;
 
       // Ajouter aussi au dossier administratif de l'apprenant pour traçabilité officielle
-      await this.prisma.documentDossier.create({
+      const dossierDocument = await this.prisma.documentDossier.create({
         data: {
           utilisateurId: user.id,
           titre: `Justificatif d'absence · ${seance.titreActivite}`,
@@ -2320,6 +2334,7 @@ export class ApprenantService {
           ajouteParId: user.id,
         },
       });
+      dossierDocumentId = dossierDocument.id;
     }
 
     const justificationText = `[Demande de justification soumise] Motif : ${motif.trim()}${commentaire ? ' — ' + commentaire.trim() : ''}${nomFichier ? ' (Pièce : ' + nomFichier + ')' : ''}`;
@@ -2353,7 +2368,7 @@ export class ApprenantService {
         apprenantId: user.id,
         apprenantNom,
         motif,
-        fileUrl,
+        documentId: dossierDocumentId,
       },
     });
 
@@ -2509,7 +2524,7 @@ export class ApprenantService {
     return {
       documents: documents.map((d) => ({
         ...d,
-        fileUrl: d.fileUrl ? this.storage.resolveUrl(d.fileUrl) : null,
+        fileUrl: d.fileUrl ? `/api/utilisateurs/${user.id}/documents/${d.id}/download` : null,
       })),
       regularisations,
     };
@@ -2541,7 +2556,11 @@ export class ApprenantService {
       },
     });
 
-    return doc;
+    const { fileUrl: _fileUrl, ...safeDocument } = doc;
+    return {
+      ...safeDocument,
+      fileUrl: `/api/utilisateurs/${user.id}/documents/${doc.id}/download`,
+    };
   }
 
   /**
@@ -2613,10 +2632,15 @@ export class ApprenantService {
       });
     }
 
-    return {
-      demande: updated,
-      document: documentCreated,
-    };
+    let safeDocument: any = null;
+    if (documentCreated) {
+      const { fileUrl: _fileUrl, ...document } = documentCreated;
+      safeDocument = {
+        ...document,
+        fileUrl: `/api/utilisateurs/${user.id}/documents/${documentCreated.id}/download`,
+      };
+    }
+    return { demande: updated, document: safeDocument };
   }
 
   /**

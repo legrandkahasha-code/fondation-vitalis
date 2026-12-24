@@ -580,17 +580,16 @@ import { ApprenantService, ApprenantDossierData } from '../../../core/services/a
                       </div>
 
                       @if (doc.fileUrl) {
-                        <a
-                          [href]="doc.fileUrl"
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          (click)="viewDossierDocument(doc.fileUrl)"
                           class="px-3 py-1.5 rounded-xs bg-white text-[#1C75BC] border border-[#1C75BC] hover:bg-[#E7F1FA] text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0 cursor-pointer"
                         >
                           <span>Consulter</span>
                           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                           </svg>
-                        </a>
+                        </button>
                       }
                     </div>
                   }
@@ -973,6 +972,30 @@ export class MonProfilComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.liveSub?.unsubscribe();
     this.bootstrapSub?.unsubscribe();
+  }
+
+  viewDossierDocument(fileUrl: string | null | undefined): void {
+    if (!fileUrl || !fileUrl.startsWith('/api/utilisateurs/')) {
+      this.toast.error('Document non disponible.');
+      return;
+    }
+    const viewer = window.open('about:blank', '_blank');
+    if (!viewer) {
+      this.toast.error('Autorisez les fenêtres contextuelles pour consulter ce document.');
+      return;
+    }
+    viewer.opener = null;
+    this.apprenantService.downloadProtectedFile(fileUrl).subscribe({
+      next: (blob) => {
+        const blobUrl = window.URL.createObjectURL(blob);
+        viewer.location.href = blobUrl;
+        window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
+      },
+      error: () => {
+        viewer.close();
+        this.toast.error('Impossible de charger ce document.');
+      },
+    });
   }
 
   saveProfile() {

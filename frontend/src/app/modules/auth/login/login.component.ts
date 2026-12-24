@@ -1,8 +1,10 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Title, Meta } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
+import { LandingService } from '../../../core/services/landing.service';
 import { NotificationsService } from '../../../core/services/notifications.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { getHomeRouteForRole } from '../../../core/guards/auth.guard';
@@ -19,19 +21,32 @@ export class LoginComponent implements OnInit, OnDestroy {
   password = '';
   showPassword = false;
   loading = false;
+  showForgotPanel = false;
+  forgotEmail = '';
+  forgotTelephone = '';
+  forgotSubmitting = false;
+  forgotSent = false;
   selectedFormationId: string | null = null;
   year = new Date().getFullYear();
   private notifSub: Subscription | null = null;
 
   constructor(
     private authService: AuthService,
+    private landingService: LandingService,
     private router: Router,
     private route: ActivatedRoute,
     private notifications: NotificationsService,
     private toast: ToastService,
+    private title: Title,
+    private meta: Meta,
   ) {}
 
   ngOnInit() {
+    this.title.setTitle('Connexion Espace Apprenant & Agents — Vitalis Center EUP');
+    this.meta.updateTag({
+      name: 'description',
+      content: 'Accédez à votre espace apprenant, formateur ou administratif sur la plateforme Vitalis Center EUP.',
+    });
     this.selectedFormationId = this.route.snapshot.queryParamMap.get('formation');
     this.notifSub = this.notifications.messages().subscribe({
       next: (m) => {
@@ -72,6 +87,39 @@ export class LoginComponent implements OnInit, OnDestroy {
       return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
     }
     return err.error?.message || 'Erreur de connexion. Veuillez réessayer.';
+  }
+
+  toggleForgotPanel(): void {
+    this.showForgotPanel = !this.showForgotPanel;
+    this.forgotSent = false;
+    if (this.showForgotPanel && this.email && !this.forgotEmail) {
+      this.forgotEmail = this.email;
+    }
+  }
+
+  submitForgotRequest(): void {
+    if (!this.forgotEmail?.includes('@') || !this.forgotTelephone?.trim()) {
+      this.notify('error', 'Veuillez renseigner votre adresse e-mail et votre numéro de téléphone.');
+      return;
+    }
+    this.forgotSubmitting = true;
+    this.landingService.submitContact({
+      nom: `Réinitialisation mot de passe`,
+      telephone: this.forgotTelephone.trim(),
+      email: this.forgotEmail.trim(),
+      filiere: 'Support Compte / Mot de passe oublié',
+      message: `Demande de réinitialisation de mot de passe pour le compte : ${this.forgotEmail.trim()}`,
+    }).subscribe({
+      next: () => {
+        this.forgotSubmitting = false;
+        this.forgotSent = true;
+        this.notify('success', 'Demande transmise au secrétariat. Vous serez recontacté rapidement.');
+      },
+      error: (err) => {
+        this.forgotSubmitting = false;
+        this.notify('error', err?.error?.message || 'Impossible d’envoyer la demande. Contactez le secrétariat.');
+      },
+    });
   }
 
   onSubmit() {

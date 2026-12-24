@@ -1,6 +1,6 @@
 import {
   Controller, Post, Get, Put, Delete, Body, Param, Req, Res, HttpCode, HttpStatus,
-  UseGuards, ForbiddenException, ParseUUIDPipe, UseInterceptors, UploadedFile,
+  UseGuards, ForbiddenException, ParseUUIDPipe, UseInterceptors, UploadedFile, UnauthorizedException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -9,13 +9,14 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { EtablissementGuard } from '../../common/guards/etablissement.guard';
 import { UtilisateursService } from './utilisateurs.service';
 import {
-  RegisterDto, LoginDto, RefreshTokenDto, SetActifDto, ChangePasswordDto, UpdateProfileDto,
+  RegisterDto, LoginDto, SetActifDto, ChangePasswordDto, UpdateProfileDto,
   AdminUpdateUserDto, CreerDemandeRegularisationDto, DecisionRegularisationDto,
 } from './dto/utilisateurs.dto';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { uploadFileFilter, MAX_UPLOAD_FILE_SIZE } from '../../common/utils/file-upload.util';
+import { sendProtectedDownload } from '../../common/utils/protected-download.util';
 
 // Options du cookie HttpOnly pour le refreshToken — sécurité anti-XSS (OWASP/ANSSI)
 const REFRESH_COOKIE_OPTIONS = {
@@ -67,9 +68,11 @@ export class UtilisateursController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  async refresh(@Body() dto: RefreshTokenDto, @Req() req: any, @Res({ passthrough: true }) res: Response) {
-    // Compatibilité : accepter le token depuis le cookie OU le body (période de transition)
-    const token = req.cookies?.vitalis_refresh || dto.refreshToken;
+  async refresh(@Req() req: any, @Res({ passthrough: true }) res: Response) {
+    const token = req.cookies?.vitalis_refresh;
+    if (!token || typeof token !== 'string') {
+      throw new UnauthorizedException('Session expirée.');
+    }
     const result = await this.utilisateursService.refreshToken(token);
     res.cookie('vitalis_refresh', result.refreshToken, REFRESH_COOKIE_OPTIONS);
     const { refreshToken, ...safeResult } = result;
@@ -78,10 +81,10 @@ export class UtilisateursController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout(@Body() dto: RefreshTokenDto, @Req() req: any, @Res({ passthrough: true }) res: Response) {
-    // Compatibilité : accepter le token depuis le cookie OU le body
-    const token = req.cookies?.vitalis_refresh || dto.refreshToken;
+  async logout(@Req() req: any, @Res({ passthrough: true }) res: Response) {
+    const token = req.cookies?.vitalis_refresh;
     res.clearCookie('vitalis_refresh', { ...REFRESH_COOKIE_OPTIONS, maxAge: 0 });
+    if (!token || typeof token !== 'string') return { success: true };
     return this.utilisateursService.revokeRefreshToken(token);
   }
 
@@ -149,7 +152,7 @@ export class UtilisateursController {
   @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT)
   async setActif(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetActifDto, @Req() req: any) {
     const ip = req.ip || '0.0.0.0';
-    return this.utilisateursService.setActif(id, dto.actif, req.user.id, ip);
+    return this.utilisateursService.setActif(id, dto.actif, req.user.id, ip, req.user);
   }
 
   @Put(':id')
@@ -163,8 +166,8 @@ export class UtilisateursController {
   @Get(':id/dossier')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT)
-  async getDossier(@Param('id', ParseUUIDPipe) id: string) {
-    return this.utilisateursService.getDossierUtilisateur(id);
+  async getDossier(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.utilisateursService.getDossierUtilisateur(id, req.user);
   }
 
   // ─── Documents Dossier ───────────────────────────────────────────────────────
@@ -172,8 +175,24 @@ export class UtilisateursController {
   @Get(':id/documents')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT)
-  async getDocuments(@Param('id', ParseUUIDPipe) id: string) {
-    return this.utilisateursService.getDocumentsDossier(id);
+  async getDocuments(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.utilisateursService.getDocumentsDossier(id, req.user);
+  }
+
+  @Get(':id/documents/:docId/download')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT, Role.APPRENANT)
+  async downloadDocument(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (req.user.role === Role.APPRENANT && req.user.id !== id) {
+      throw new ForbiddenException('Accès interdit.');
+    }
+    const download = await this.utilisateursService.getDocumentDossierDownload(docId, req.user);
+    sendProtectedDownload(res, download, download.filename);
   }
 
   @Post(':id/documents')
@@ -190,7 +209,7 @@ export class UtilisateursController {
   ) {
     const ip = req.ip || '0.0.0.0';
     return this.utilisateursService.adminAjouterDocumentDossier(
-      id, file, titre, typeDocument, commentaire, req.user.id, ip,
+      id, file, titre, typeDocument, commentaire, req.user.id, ip, req.user,
     );
   }
 
@@ -202,7 +221,7 @@ export class UtilisateursController {
     @Param('docId', ParseUUIDPipe) docId: string,
     @Req() req: any,
   ) {
-    return this.utilisateursService.adminSupprimerDocumentDossier(docId, req.user.id);
+    return this.utilisateursService.adminSupprimerDocumentDossier(docId, req.user.id, req.user);
   }
 
   // ─── Demandes de Régularisation ──────────────────────────────────────────────
@@ -210,8 +229,8 @@ export class UtilisateursController {
   @Get(':id/regularisations')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT)
-  async getRegularisations(@Param('id', ParseUUIDPipe) id: string) {
-    return this.utilisateursService.getDemandesRegularisation(id);
+  async getRegularisations(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.utilisateursService.getDemandesRegularisation(id, req.user);
   }
 
   @Post(':id/regularisations')
@@ -223,7 +242,7 @@ export class UtilisateursController {
     @Req() req: any,
   ) {
     const ip = req.ip || '0.0.0.0';
-    return this.utilisateursService.creerDemandeRegularisation(id, dto, req.user.id, ip);
+    return this.utilisateursService.creerDemandeRegularisation(id, dto, req.user.id, ip, req.user);
   }
 
   @Post('regularisations/:demandeId/decision')
@@ -235,7 +254,7 @@ export class UtilisateursController {
     @Req() req: any,
   ) {
     const ip = req.ip || '0.0.0.0';
-    return this.utilisateursService.prendreDecisionRegularisation(demandeId, dto, req.user.id, ip);
+    return this.utilisateursService.prendreDecisionRegularisation(demandeId, dto, req.user.id, ip, req.user);
   }
 
   @Post(':id/reinitialiser-acces')

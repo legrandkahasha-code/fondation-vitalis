@@ -1,27 +1,39 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+
+const PRIVATE_UPLOAD_FOLDERS = ['dossiers', 'candidatures', 'justificatifs', 'devoirs', 'certificats'];
+
+export type PrivateFileDownload =
+  | { kind: 'local'; path: string }
+  | { kind: 'buffer'; body: Buffer };
 
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private s3Client: S3Client | null = null;
   private s3Bucket: string;
+  private s3PublicUrl: string;
   private supabaseUrl: string | null = null;
   private supabaseKey: string | null = null;
+  private supabasePrivateKey: string | null = null;
   private supabaseBucket: string = 'vitalis-media';
+  private supabasePrivateBucket: string = 'vitalis-private';
   private localDir: string;
 
   constructor(private config: ConfigService) {
     this.s3Bucket = this.config.get('S3_BUCKET', 'vitalis-center');
+    this.s3PublicUrl = (this.config.get('S3_PUBLIC_URL') || `https://${this.s3Bucket}.s3.amazonaws.com`).replace(/\/+$/, '');
 
     // Détection Supabase Cloud Storage
     this.supabaseUrl = (this.config.get('SUPABASE_URL') || process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-    this.supabaseKey = this.config.get('SUPABASE_SECRET_KEY') || process.env.SUPABASE_SECRET_KEY || this.config.get('SUPABASE_PUBLISHABLE_KEY') || process.env.SUPABASE_PUBLISHABLE_KEY || null;
+    this.supabasePrivateKey = this.config.get('SUPABASE_SECRET_KEY') || process.env.SUPABASE_SECRET_KEY || null;
+    this.supabaseKey = this.supabasePrivateKey || this.config.get('SUPABASE_PUBLISHABLE_KEY') || process.env.SUPABASE_PUBLISHABLE_KEY || null;
     this.supabaseBucket = this.config.get('SUPABASE_STORAGE_BUCKET') || process.env.SUPABASE_STORAGE_BUCKET || 'vitalis-media';
+    this.supabasePrivateBucket = this.config.get('SUPABASE_PRIVATE_STORAGE_BUCKET') || process.env.SUPABASE_PRIVATE_STORAGE_BUCKET || 'vitalis-private';
 
     // Local directory canonique (résolution robuste indépendamment du CWD)
     const baseDir = process.cwd();
@@ -137,6 +149,8 @@ export class StorageService {
     const safeFolder = folder.replace(/[^a-zA-Z0-9_\-\/]/g, '').replace(/\.\./g, '');
     const uniqueName = `${randomUUID()}-${safeFilename}`;
     const key = `${safeFolder}/${uniqueName}`;
+    const isPrivate = PRIVATE_UPLOAD_FOLDERS.some((prefix) => safeFolder === prefix || safeFolder.startsWith(`${prefix}/`));
+    const uploadKey = isPrivate ? this.supabasePrivateKey : this.supabaseKey;
 
     // 1. Sauvegarde locale de secours (pour prévisualisation rapide et cache hors-ligne)
     try {
@@ -148,14 +162,15 @@ export class StorageService {
     }
 
     // 2. Priorité 1 : Supabase Cloud Storage (CDN public persistant et immuable)
-    if (this.supabaseUrl && this.supabaseKey) {
+    if (this.supabaseUrl && uploadKey) {
       try {
-        const uploadEndpoint = `${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${key}`;
+        const cloudBucket = isPrivate ? this.supabasePrivateBucket : this.supabaseBucket;
+        const uploadEndpoint = `${this.supabaseUrl}/storage/v1/object/${cloudBucket}/${key}`;
         const resp = await fetch(uploadEndpoint, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${this.supabaseKey}`,
-            apikey: this.supabaseKey,
+            Authorization: `Bearer ${uploadKey}`,
+            apikey: uploadKey,
             'Content-Type': mimeType,
             'x-upsert': 'true',
           },
@@ -163,8 +178,12 @@ export class StorageService {
         });
 
         if (resp.ok) {
-          const publicUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${key}`;
-          this.logger.log(`Fichier pérenne uploadé sur Supabase CDN: ${publicUrl}`);
+          if (isPrivate) {
+            this.logger.log(`Fichier privé stocké sur Supabase.`);
+            return `private://supabase/${cloudBucket}/${key}`;
+          }
+          const publicUrl = `${this.supabaseUrl}/storage/v1/object/public/${cloudBucket}/${key}`;
+          this.logger.log(`Fichier public stocké sur Supabase CDN.`);
           return publicUrl;
         }
 
@@ -187,6 +206,7 @@ export class StorageService {
             ServerSideEncryption: 'AES256',
           }),
         );
+        if (isPrivate) return `private://s3/${this.s3Bucket}/${key}`;
         const endpoint = this.config.get('S3_PUBLIC_URL', `https://${this.s3Bucket}.s3.amazonaws.com`);
         return `${endpoint}/${key}`;
       } catch (s3Err: any) {
@@ -195,12 +215,17 @@ export class StorageService {
     }
 
     // 4. Repli final : Stockage local
-    return `/uploads/${safeFolder}/${uniqueName}`;
+    return isPrivate ? `/private/uploads/${safeFolder}/${uniqueName}` : `/uploads/${safeFolder}/${uniqueName}`;
   }
 
   getLocalPath(relativeUrl: string): string | null {
-    if (!relativeUrl || !relativeUrl.startsWith('/uploads/')) return null;
-    const cleanSubpath = relativeUrl.replace(/^\/uploads\//, '');
+    if (!relativeUrl) return null;
+    const cleanSubpath = relativeUrl.startsWith('/uploads/')
+      ? relativeUrl.replace(/^\/uploads\//, '')
+      : relativeUrl.startsWith('/private/uploads/')
+        ? relativeUrl.replace(/^\/private\/uploads\//, '')
+        : null;
+    if (!cleanSubpath) return null;
 
     const candidates = [
       path.resolve(this.localDir),
@@ -210,14 +235,23 @@ export class StorageService {
 
     for (const baseDir of candidates) {
       const resolved = path.resolve(baseDir, cleanSubpath);
-      // Défense en profondeur contre le Path Traversal : le chemin résolu doit être strictement contenu dans baseDir
-      if (resolved.startsWith(baseDir) && fs.existsSync(resolved)) {
-        return resolved;
+      const relative = path.relative(baseDir, resolved);
+      if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative) || !fs.existsSync(resolved)) {
+        continue;
+      }
+      try {
+        const realBase = fs.realpathSync(baseDir);
+        const realResolved = fs.realpathSync(resolved);
+        const realRelative = path.relative(realBase, realResolved);
+        if (realRelative && !realRelative.startsWith(`..${path.sep}`) && realRelative !== '..' && !path.isAbsolute(realRelative)) {
+          return realResolved;
+        }
+      } catch {
+        continue;
       }
     }
 
-    const defaultResolved = path.resolve(this.localDir, cleanSubpath);
-    return defaultResolved.startsWith(path.resolve(this.localDir)) ? defaultResolved : null;
+    return null;
   }
 
   resolveUrl(fileUrl: string): string {
@@ -483,8 +517,101 @@ export class StorageService {
     };
   }
 
+  async getPrivateDownload(fileUrl: string): Promise<PrivateFileDownload> {
+    if (fileUrl.startsWith('private://supabase/')) {
+      if (!this.supabaseUrl || !this.supabasePrivateKey) throw new Error('Stockage privé Supabase non configuré.');
+      const remainder = fileUrl.replace('private://supabase/', '');
+      const separator = remainder.indexOf('/');
+      const bucket = remainder.slice(0, separator);
+      const key = remainder.slice(separator + 1);
+      if (bucket !== this.supabasePrivateBucket || !key || key.includes('..')) throw new Error('Référence de fichier privé invalide.');
+      const response = await fetch(`${this.supabaseUrl}/storage/v1/object/sign/${bucket}/${key}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.supabasePrivateKey}`,
+          apikey: this.supabasePrivateKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ expiresIn: 300 }),
+      });
+      if (!response.ok) throw new Error('Impossible de créer le lien privé temporaire.');
+      const result = await response.json() as { signedURL?: string; signedUrl?: string };
+      const signedPath = result.signedURL || result.signedUrl;
+      if (!signedPath) throw new Error('Lien privé temporaire indisponible.');
+      const signedUrl = signedPath.startsWith('http') ? signedPath : `${this.supabaseUrl}/storage/v1${signedPath}`;
+      if (new URL(signedUrl).origin !== new URL(this.supabaseUrl).origin) {
+        throw new Error('Le stockage a retourné un lien privé externe invalide.');
+      }
+      return { kind: 'buffer', body: await this.fetchPrivateBuffer(signedUrl) };
+    }
+
+    if (fileUrl.startsWith('private://s3/')) {
+      if (!this.s3Client) throw new Error('Stockage privé S3 non configuré.');
+      const remainder = fileUrl.replace('private://s3/', '');
+      const separator = remainder.indexOf('/');
+      const bucket = remainder.slice(0, separator);
+      const key = remainder.slice(separator + 1);
+      if (bucket !== this.s3Bucket || !key || key.includes('..')) throw new Error('Référence de fichier privé invalide.');
+      const response = await this.s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!response.Body) throw new Error('Fichier privé introuvable.');
+      if (response.ContentLength && response.ContentLength > 10 * 1024 * 1024) {
+        throw new Error('Le fichier privé dépasse la limite de téléchargement.');
+      }
+      const body = Buffer.from(await response.Body.transformToByteArray());
+      if (body.length > 10 * 1024 * 1024) throw new Error('Le fichier privé dépasse la limite de téléchargement.');
+      return { kind: 'buffer', body };
+    }
+
+    if (fileUrl.startsWith('/private/uploads/')) {
+      const localPath = this.getLocalPath(fileUrl);
+      if (!localPath) throw new Error('Fichier privé introuvable.');
+      return { kind: 'local', path: localPath };
+    }
+
+    if (fileUrl.startsWith('/uploads/')) {
+      const relativePath = fileUrl.replace(/^\/uploads\//, '');
+      if (PRIVATE_UPLOAD_FOLDERS.some((folder) => relativePath.startsWith(`${folder}/`))) {
+        const localPath = this.getLocalPath(fileUrl);
+        if (localPath) return { kind: 'local', path: localPath };
+      }
+    }
+
+    if (this.supabaseUrl && fileUrl.startsWith(`${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/`)) {
+      const publicPrefix = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/`;
+      const key = decodeURIComponent(fileUrl.slice(publicPrefix.length).split('?')[0]);
+      if (PRIVATE_UPLOAD_FOLDERS.some((folder) => key.startsWith(`${folder}/`))) {
+        return { kind: 'buffer', body: await this.fetchPrivateBuffer(fileUrl) };
+      }
+    }
+
+    if (fileUrl.startsWith('https://') || fileUrl.startsWith('http://')) {
+      const publicS3Base = new URL(this.s3PublicUrl);
+      const candidateS3Url = new URL(fileUrl);
+      const publicS3Path = publicS3Base.pathname.replace(/\/+$/, '');
+      const keyPrefix = publicS3Path ? `${publicS3Path}/` : '/';
+      if (candidateS3Url.origin === publicS3Base.origin && candidateS3Url.pathname.startsWith(keyPrefix)) {
+        const key = decodeURIComponent(candidateS3Url.pathname.slice(keyPrefix.length));
+        if (PRIVATE_UPLOAD_FOLDERS.some((folder) => key.startsWith(`${folder}/`))) {
+          return { kind: 'buffer', body: await this.fetchPrivateBuffer(fileUrl) };
+        }
+      }
+    }
+
+    throw new Error('Ce fichier est hébergé par une référence publique obsolète et doit être migré vers le stockage privé.');
+  }
+
+  private async fetchPrivateBuffer(url: string): Promise<Buffer> {
+    const response = await fetch(url, { redirect: 'error' });
+    if (!response.ok) throw new Error('Impossible de lire le fichier privé dans le stockage.');
+    const contentLength = Number(response.headers.get('content-length') || 0);
+    if (contentLength > 10 * 1024 * 1024) throw new Error('Le fichier privé dépasse la limite de téléchargement.');
+    const body = Buffer.from(await response.arrayBuffer());
+    if (body.length > 10 * 1024 * 1024) throw new Error('Le fichier privé dépasse la limite de téléchargement.');
+    return body;
+  }
+
   /**
-   * Supprime physiquement un fichier local d'upload lors d'un remplacement ou d'une suppression.
+   * Supprime physiquement un fichier local d'upload lors d'un remplacement ou de suppression.
    */
   async deleteLocalUpload(relativeUrl: string | null | undefined): Promise<void> {
     if (!relativeUrl || typeof relativeUrl !== 'string' || !relativeUrl.startsWith('/uploads/')) return;

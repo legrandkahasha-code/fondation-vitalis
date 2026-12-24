@@ -30,6 +30,7 @@ export class LandingHeroComponent implements OnInit, OnDestroy {
   @Input() hasCampusSection?: boolean;
   @Input() isDownloadingBrochure: boolean = false;
   @Input() showFloatingCta: boolean = false;
+  @Input() formationsCount: number = 0;
 
   get isCampusSectionVisible(): boolean {
     if (this.hasCampusSection !== undefined) {
@@ -148,7 +149,7 @@ export class LandingHeroComponent implements OnInit, OnDestroy {
         titre: 'Formation Professionnelle reconnue par l\'État',
         sousTitre: 'Formation par compétences pratiques et certificats officiels infalsifiables.',
         imageUrl: this.settings?.heroImageDroitConfirme ? (this.defaultHeroImage || this.settings?.heroImage || '') : '',
-        ctaTexte: 'Postuler pour la Session 2026',
+        ctaTexte: 'Postuler pour la Session 2027',
         ctaLien: '#formulaire-orientation',
         ctaSecondaireTexte: 'Télécharger la Brochure (PDF)',
         ctaSecondaireLien: 'action:brochure',

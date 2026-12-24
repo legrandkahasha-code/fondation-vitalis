@@ -1,20 +1,15 @@
 <!-- 1. TOPBAR INSTITUTIONNELLE SOBRE (1 SEULE LIGNE) -->
-<div class="bg-[#071527] text-white text-xs py-2 px-4 sm:px-6 lg:px-8 border-b border-white/10 w-full">
+<div class="bg-[#124F80] text-white text-xs py-2 px-4 sm:px-6 lg:px-8 border-b border-white/10 w-full">
   <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
     <div class="flex items-center gap-2 font-medium min-w-0 text-[#E2E8F0]">
-      <span class="inline-block w-2 h-2 rounded-full bg-[#C8902A] shrink-0" aria-hidden="true"></span>
-      <span class="truncate">{{ topbarTexte }}</span>
+      <span class="inline-block w-2 h-2 rounded-full bg-[#F0791E] shrink-0" aria-hidden="true"></span>
+      <span class="truncate">Centre agréé · Autorisation {{ numeroAgrement || 'N°CFP 00095/MIN-FP/DG-FP/KMG/JPU/2026' }} — Kinshasa, RDC</span>
     </div>
     <div class="flex items-center gap-4 shrink-0 text-xs">
-      @if (numeroAgrement) {
-        <span class="hidden md:inline font-mono text-[#CBD5E1] whitespace-nowrap">
-          Aut. {{ numeroAgrement }}
-        </span>
-      }
       <a
         href="#verifier"
         (click)="onNavClick('#verifier', $event)"
-        class="text-[#FDBA74] hover:text-white font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+        class="text-[#FFFFFF] hover:text-white hover:underline font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
       >
         <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -48,7 +43,7 @@
             <span class="text-xs sm:text-base font-bold tracking-tight text-[#124F80] uppercase leading-none whitespace-nowrap">
               Vitalis Center
             </span>
-            <span class="px-1.5 py-0.5 bg-[#FDECDD] text-[#9A3D00] font-bold text-[11px] sm:text-xs rounded border border-[#C8902A]/40 leading-none shrink-0">
+            <span class="px-1.5 py-0.5 bg-[#FDECDD] text-[#124F80] font-bold text-[11px] sm:text-xs rounded border border-[#F0791E]/40 leading-none shrink-0">
               EUP
             </span>
           </div>
@@ -88,19 +83,21 @@
       @if (isAuthenticated) {
         <a
           routerLink="/dashboard"
-          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2.5 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
+          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
         >
-          <span>Mon Espace</span>
+          <span class="sm:hidden">Mon espace</span>
+          <span class="hidden sm:inline">Mon Espace</span>
         </a>
       } @else {
         <a
           routerLink="/login"
-          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2.5 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
+          class="btn btn-primary rounded-md text-xs sm:text-sm py-2 px-2 sm:py-2.5 sm:px-4 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 sm:gap-2"
         >
           <svg class="hidden sm:block w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
           </svg>
-          <span>Connexion</span>
+          <span class="sm:hidden">Connexion</span>
+          <span class="hidden sm:inline">Espace apprenant</span>
         </a>
       }
 
@@ -145,7 +142,7 @@
           [routerLink]="isAuthenticated ? '/dashboard' : '/login'"
           class="w-full btn btn-primary rounded-md text-sm py-3 text-center block font-semibold"
         >
-          {{ isAuthenticated ? 'Accéder à mon espace' : 'Connexion à mon espace' }}
+          {{ isAuthenticated ? 'Accéder à mon espace' : 'Espace Apprenant' }}
         </a>
       </div>
     </nav>

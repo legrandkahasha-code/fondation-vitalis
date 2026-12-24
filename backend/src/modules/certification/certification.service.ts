@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -8,9 +8,13 @@ import { PdfService } from '../../common/services/pdf.service';
 import { StorageService } from '../../common/services/storage.service';
 import { Role } from '../../common/enums/role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
+import type { PrivateFileDownload } from '../../common/services/storage.service';
+
+/** SHA-256 d'une chaîne vide : empreinte factice, jamais une preuve. */
+const EMPTY_CONTENT_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 @Injectable()
-export class CertificationService {
+export class CertificationService implements OnModuleInit {
   private readonly logger = new Logger(CertificationService.name);
   private gradingServiceInstance: PedagogieGradingService;
 
@@ -25,6 +29,62 @@ export class CertificationService {
   ) {
     this.gradingServiceInstance =
       this.gradingService || new PedagogieGradingService(this.prisma, this.notifications);
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.repairPlaceholderHashes();
+  }
+
+  /**
+   * Empreinte du registre (numéro, titulaire interne, formation, date).
+   * La moyenne n'entre pas dans le calcul : elle reste hors de la réponse publique
+   * et ne doit pas pouvoir être retrouvée en testant le hash.
+   */
+  private fingerprintCertificat(row: {
+    numeroSerie: string;
+    utilisateurId: string;
+    formationId: string;
+    dateEmission: Date | string | null;
+  }): string {
+    const emitted = row.dateEmission
+      ? (row.dateEmission instanceof Date
+        ? row.dateEmission.toISOString()
+        : new Date(row.dateEmission).toISOString())
+      : '';
+    return createHash('sha256')
+      .update(`${row.numeroSerie}|${row.utilisateurId}|${row.formationId}|${emitted}`)
+      .digest('hex');
+  }
+
+  private async repairPlaceholderHashes(): Promise<void> {
+    try {
+      if (typeof this.prisma.certificat?.findMany !== 'function') return;
+      const rows = await this.prisma.certificat.findMany({
+        where: { hashVerification: EMPTY_CONTENT_SHA256 },
+        select: {
+          id: true,
+          numeroSerie: true,
+          utilisateurId: true,
+          formationId: true,
+          dateEmission: true,
+        },
+      });
+      for (const row of rows) {
+        try {
+          await this.prisma.certificat.update({
+            where: { id: row.id },
+            data: { hashVerification: this.fingerprintCertificat(row) },
+          });
+        } catch (rowErr) {
+          this.logger.warn(`Empreinte non corrigée pour ${row.numeroSerie} : ${(rowErr as Error).message}`);
+        }
+      }
+      if (rows.length > 0) {
+        this.logger.log(`Empreintes de certificats factices remplacées : ${rows.length}`);
+      }
+    } catch (err) {
+      this.logger.warn(`Réparation des empreintes de certificats ignorée : ${(err as Error).message}`);
+    }
   }
 
   private async generateNumeroSerie(txClient?: any): Promise<string> {
@@ -157,23 +217,27 @@ export class CertificationService {
         numeroSerie,
         formationId,
         formationTitre: formation.titre,
-        urlPdfS3,
+        urlPdfS3: `/api/apprenant/certificats/${certificat.id}/download`,
         moyenne,
         verifyUrl,
       },
     });
 
+    const { urlPdfS3: _urlPdfS3, ...safeCertificat } = certificat;
     return {
       success: true,
       message: `Certificat émis : ${numeroSerie}`,
-      certificat,
+      certificat: {
+        ...safeCertificat,
+        urlPdfS3: `/api/certification/download/${numeroSerie}`,
+      },
       verifyUrl,
       details: { completionRate: progress.completionRate, moyenne },
     };
   }
 
   async getCertificatsUtilisateur(utilisateurId: string) {
-    return this.prisma.certificat.findMany({
+    const certificats = await this.prisma.certificat.findMany({
       where: { utilisateurId },
       include: {
         formation: {
@@ -187,10 +251,22 @@ export class CertificationService {
       },
       orderBy: { dateEmission: 'desc' },
     });
+    return certificats.map(({ id, numeroSerie, dateEmission, moyenneGenerale, hashVerification, formation }) => ({
+      id,
+      numeroSerie,
+      dateEmission,
+      moyenneGenerale,
+      hashVerification,
+      urlPdfS3: `/api/certification/download/${numeroSerie}`,
+      formation,
+    }));
   }
 
   async verifyCertificat(numeroSerie: string) {
     const cleanNum = (numeroSerie || '').trim();
+    if (!/^CERT-\d{4}-\d{3,6}$/i.test(cleanNum)) {
+      throw new NotFoundException('Certificat introuvable.');
+    }
     const cert = await this.prisma.certificat.findFirst({
       where: {
         numeroSerie: {
@@ -202,17 +278,37 @@ export class CertificationService {
         id: true,
         numeroSerie: true,
         dateEmission: true,
-        moyenneGenerale: true,
         hashVerification: true,
-        utilisateur: { select: { nom: true, prenom: true } },
-        formation: { select: { titre: true, etablissement: { select: { nom: true } } } },
+        utilisateurId: true,
+        formationId: true,
       },
     });
     if (!cert) throw new NotFoundException('Certificat introuvable.');
-    return { success: true, valide: true, certificat: cert };
+
+    let hashVerification = cert.hashVerification;
+    if (!hashVerification || hashVerification === EMPTY_CONTENT_SHA256) {
+      hashVerification = this.fingerprintCertificat(cert);
+      try {
+        await this.prisma.certificat.update({
+          where: { id: cert.id },
+          data: { hashVerification },
+        });
+      } catch (err) {
+        this.logger.warn(`Empreinte non persistée pour ${cert.numeroSerie} : ${(err as Error).message}`);
+      }
+    }
+
+    return {
+      success: true,
+      valide: true,
+      certificat: {
+        numeroSerie: cert.numeroSerie,
+        dateEmission: cert.dateEmission,
+      },
+    };
   }
 
-  async getPdfUrl(numeroSerie: string, user: any) {
+  async downloadPdf(numeroSerie: string, user: any): Promise<{ file: PrivateFileDownload; filename: string }> {
     const cleanNum = (numeroSerie || '').trim();
     const cert = await this.prisma.certificat.findFirst({
       where: {
@@ -221,11 +317,46 @@ export class CertificationService {
           mode: 'insensitive',
         },
       },
+      select: {
+        id: true,
+        numeroSerie: true,
+        utilisateurId: true,
+        formationId: true,
+        urlPdfS3: true,
+        formation: { select: { etablissementId: true } },
+      },
     });
     if (!cert) throw new NotFoundException('Certificat introuvable.');
-    if (user.role === Role.APPRENANT && cert.utilisateurId !== user.id) {
+    if (user.role === Role.APPRENANT) {
+      if (cert.utilisateurId !== user.id) throw new ForbiddenException('Accès interdit.');
+    } else if (user.role === Role.ADMIN_CENTRE) {
+      // Centre administrators may access certificates across establishments.
+    } else if (
+      user.role === Role.ADMIN_ETABLISSEMENT &&
+      cert.formation.etablissementId === user.etablissementId
+    ) {
+      // Establishment administrators are limited to their own establishment.
+    } else if (
+      user.role === Role.FORMATEUR &&
+      cert.formation.etablissementId === user.etablissementId
+    ) {
+      const module = await this.prisma.module.findFirst({
+        where: {
+          formationId: cert.formationId,
+          OR: [
+            { affectations: { some: { formateurId: user.id } } },
+            { seances: { some: { formateurId: user.id } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!module) throw new ForbiddenException('Accès interdit.');
+    } else {
       throw new ForbiddenException('Accès interdit.');
     }
-    return { url: cert.urlPdfS3, numeroSerie: cert.numeroSerie };
+    return {
+      file: await this.storageService.getPrivateDownload(cert.urlPdfS3),
+      filename: `${cert.numeroSerie}.pdf`,
+    };
   }
 }

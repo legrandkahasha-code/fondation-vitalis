@@ -70,11 +70,66 @@ export class DevoirsService {
     if (user.role === Role.APPRENANT) {
       return {
         ...devoir,
-        soumissions: devoir.soumissions.filter((s) => s.apprenantId === user.id),
+        soumissions: devoir.soumissions
+          .filter((s) => s.apprenantId === user.id)
+          .map((s) => this.mapSubmissionFileUrls(id, s)),
       };
     }
 
-    return devoir;
+    return {
+      ...devoir,
+      soumissions: devoir.soumissions.map((s) => this.mapSubmissionFileUrls(id, s)),
+    };
+  }
+
+  private submissionDownloadUrl(devoirId: string, submissionId: string, version: number): string {
+    return `/api/devoirs/${devoirId}/soumissions/${submissionId}/versions/${version}/download`;
+  }
+
+  private mapSubmissionFileUrls<T extends { id: string; version?: number | null; historique?: unknown; fileUrl: string }>(
+    devoirId: string,
+    submission: T,
+  ): Omit<T, 'fileUrl' | 'historique'> & { fileUrl: string; historique: unknown[] } {
+    const version = submission.version || 1;
+    const history = Array.isArray(submission.historique) ? submission.historique : [];
+    return {
+      ...submission,
+      fileUrl: this.submissionDownloadUrl(devoirId, submission.id, version),
+      historique: history.map((entry: any) => ({
+        ...entry,
+        fileUrl: this.submissionDownloadUrl(devoirId, submission.id, Number(entry.version)),
+      })),
+    };
+  }
+
+  async downloadSubmissionFile(
+    devoirId: string,
+    submissionId: string,
+    version: number,
+    user: any,
+  ): Promise<{ file: Awaited<ReturnType<StorageService['getPrivateDownload']>>; filename: string }> {
+    const submission = await this.prisma.soumissionDevoir.findFirst({
+      where: { id: submissionId, devoirId },
+      select: { id: true, apprenantId: true, fileUrl: true, version: true, historique: true },
+    });
+    if (!submission || (user.role === Role.APPRENANT && submission.apprenantId !== user.id)) {
+      throw new NotFoundException('Soumission introuvable.');
+    }
+    await this.authz.canAccessDevoir(user, devoirId, ResourceAction.READ);
+
+    let fileUrl = submission.fileUrl;
+    if (version !== (submission.version || 1)) {
+      const history = Array.isArray(submission.historique) ? submission.historique as any[] : [];
+      const historicalVersion = history.find((entry) => Number(entry.version) === version);
+      if (!historicalVersion || typeof historicalVersion.fileUrl !== 'string') {
+        throw new NotFoundException('Version du fichier introuvable.');
+      }
+      fileUrl = historicalVersion.fileUrl;
+    }
+
+    const rawFilename = fileUrl.split('/').pop()?.split('?')[0] || `soumission-${submission.id}-v${version}`;
+    const filename = rawFilename.replace(/[^a-zA-Z0-9._-]/g, '_') || `soumission-${submission.id}-v${version}`;
+    return { file: await this.storage.getPrivateDownload(fileUrl), filename };
   }
 
   async submit(devoirId: string, file: Express.Multer.File, user: any) {
@@ -100,7 +155,7 @@ export class DevoirsService {
       data: { devoirId, apprenantId: user.id },
     });
 
-    return soumission;
+    return this.mapSubmissionFileUrls(devoirId, soumission);
   }
 
   async getDevoirsACorriger(user: any) {
@@ -160,7 +215,7 @@ export class DevoirsService {
       nbTotalSoumissions: d.soumissions.length,
       nbEnAttente: d.soumissions.filter((s) => s.note === null || s.note === undefined).length,
       nbNotes: d.soumissions.filter((s) => s.note !== null && s.note !== undefined).length,
-      soumissions: d.soumissions,
+      soumissions: d.soumissions.map((submission) => this.mapSubmissionFileUrls(d.id, submission)),
     }));
   }
 
@@ -192,11 +247,12 @@ export class DevoirsService {
   }
 
   async mesSoumissions(userId: string) {
-    return this.prisma.soumissionDevoir.findMany({
+    const submissions = await this.prisma.soumissionDevoir.findMany({
       where: { apprenantId: userId },
       include: { devoir: { include: { module: { include: { formation: { select: { titre: true } } } } } } },
       orderBy: { dateDepot: 'desc' },
     });
+    return submissions.map((submission) => this.mapSubmissionFileUrls(submission.devoirId, submission));
   }
 
   async update(id: string, data: { titre?: string; consignes?: string; dateLimite?: string; criteresEvaluation?: any }, user: any) {

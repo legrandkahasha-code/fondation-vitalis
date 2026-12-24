@@ -1,7 +1,8 @@
 import {
-  Controller, Get, Post, Put, Delete, Param, Body, Req, UseGuards, UseInterceptors, UploadedFile, ParseUUIDPipe,
+  Controller, Get, Post, Put, Delete, Param, Body, Req, Res, UseGuards, UseInterceptors, UploadedFile, ParseUUIDPipe, ParseIntPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { EtablissementGuard } from '../../common/guards/etablissement.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -10,6 +11,7 @@ import { Role } from '../../common/enums/role.enum';
 import { DevoirsService } from './devoirs.service';
 import { CreateDevoirDto, NoterDevoirDto, UpdateDevoirDto } from './dto/devoirs.dto';
 import { uploadFileFilter, MAX_UPLOAD_FILE_SIZE } from '../../common/utils/file-upload.util';
+import { sendProtectedDownload } from '../../common/utils/protected-download.util';
 
 @Controller('devoirs')
 @UseGuards(JwtAuthGuard, EtablissementGuard, RolesGuard)
@@ -38,6 +40,19 @@ export class DevoirsController {
   @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT, Role.FORMATEUR)
   getDevoirsACorriger(@Req() req: any) {
     return this.service.getDevoirsACorriger(req.user);
+  }
+
+  @Get(':id/soumissions/:submissionId/versions/:version/download')
+  @Roles(Role.ADMIN_CENTRE, Role.ADMIN_ETABLISSEMENT, Role.FORMATEUR, Role.APPRENANT)
+  async downloadSubmissionFile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('submissionId', ParseUUIDPipe) submissionId: string,
+    @Param('version', ParseIntPipe) version: number,
+    @Req() req: any,
+    @Res() res: Response,
+  ) {
+    const { file, filename } = await this.service.downloadSubmissionFile(id, submissionId, version, req.user);
+    sendProtectedDownload(res, file, filename);
   }
 
   @Get(':id')
